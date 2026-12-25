@@ -7,8 +7,8 @@ public class BowmasterAnimationController : MonoBehaviour
     [Header("Animator")]
     [SerializeField] private Animator animator;
 
-    [Header("Aiming Pivot")]
-    [SerializeField] private Transform aimPivot;
+    [Header("Object to Rotate")]
+    [SerializeField] private Transform aimObject;
 
     [Header("Aiming Settings")]
     [SerializeField] private float sensitivity = 0.15f;
@@ -45,7 +45,6 @@ public class BowmasterAnimationController : MonoBehaviour
 
         aimHash = Animator.StringToHash("aim");
         fireHash = Animator.StringToHash("fire");
-
         finalStateHash = Animator.StringToHash(finalStateName);
 
         layerIndex = animator.GetLayerIndex(layerName);
@@ -60,9 +59,9 @@ public class BowmasterAnimationController : MonoBehaviour
         animator.SetBool(aimHash, false);
         animator.SetBool(fireHash, false);
 
-        if (aimPivot != null)
+        if (aimObject != null)
         {
-            currentAngle = aimPivot.localEulerAngles.x;
+            currentAngle = aimObject.localEulerAngles.x;
 
             if (currentAngle > 180f)
                 currentAngle -= 360f;
@@ -76,7 +75,7 @@ public class BowmasterAnimationController : MonoBehaviour
         if (Mouse.current == null)
             return;
 
-        // LEFT MOUSE BUTTON PRESSED
+        // LEFT CLICK PRESSED
         if (Mouse.current.leftButton.wasPressedThisFrame)
         {
             if (!isAiming && !waitingForFinalState)
@@ -91,7 +90,7 @@ public class BowmasterAnimationController : MonoBehaviour
             UpdateAiming();
         }
 
-        // LEFT MOUSE BUTTON RELEASED
+        // LEFT CLICK RELEASED
         if (Mouse.current.leftButton.wasReleasedThisFrame)
         {
             if (isAiming)
@@ -100,25 +99,12 @@ public class BowmasterAnimationController : MonoBehaviour
             }
         }
 
-        // CHECK FINAL ANIMATION STATE
         CheckFinalAnimationState();
     }
 
     private void LateUpdate()
     {
-        if (aimPivot == null)
-            return;
-
-        currentAngle = Mathf.Lerp(
-            currentAngle,
-            targetAngle,
-            smoothness * Time.deltaTime
-        );
-
-        Vector3 rotation = aimPivot.localEulerAngles;
-        rotation.x = currentAngle;
-
-        aimPivot.localEulerAngles = rotation;
+        RotateAimObject();
     }
 
     // START AIMING
@@ -132,7 +118,7 @@ public class BowmasterAnimationController : MonoBehaviour
         Debug.Log("AIM ON");
     }
 
-    // AIM UP AND DOWN
+    // MOUSE UP AND DOWN
     private void UpdateAiming()
     {
         float mouseY = Mouse.current.delta.ReadValue().y;
@@ -146,6 +132,25 @@ public class BowmasterAnimationController : MonoBehaviour
         );
     }
 
+    // ROTATE SELECTED OBJECT
+    private void RotateAimObject()
+    {
+        if (aimObject == null)
+            return;
+
+        currentAngle = Mathf.Lerp(
+            currentAngle,
+            targetAngle,
+            smoothness * Time.deltaTime
+        );
+
+        Vector3 rotation = aimObject.localEulerAngles;
+
+        rotation.z = currentAngle;
+
+        aimObject.localEulerAngles = rotation;
+    }
+
     // START FIRING
     private void StartFiring()
     {
@@ -157,7 +162,7 @@ public class BowmasterAnimationController : MonoBehaviour
         Debug.Log("FIRE ON");
     }
 
-    // CHECK IF ANIMATOR REACHED NEW STATE
+    // CHECK FINAL ANIMATION STATE
     private void CheckFinalAnimationState()
     {
         if (!waitingForFinalState)
@@ -175,9 +180,7 @@ public class BowmasterAnimationController : MonoBehaviour
                 animator.GetNextAnimatorStateInfo(layerIndex);
 
             if (nextState.shortNameHash == finalStateHash)
-            {
                 reachedFinalState = true;
-            }
         }
 
         if (reachedFinalState)
@@ -186,7 +189,7 @@ public class BowmasterAnimationController : MonoBehaviour
         }
     }
 
-    // RESET BOOLS WHEN NEW STATE IS REACHED
+    // RESET BOOLS
     private void FinishFiring()
     {
         waitingForFinalState = false;
@@ -194,7 +197,6 @@ public class BowmasterAnimationController : MonoBehaviour
         animator.SetBool(aimHash, false);
         animator.SetBool(fireHash, false);
 
-        Debug.Log("NEW STATE REACHED");
         Debug.Log("AIM OFF");
         Debug.Log("FIRE OFF");
     }
