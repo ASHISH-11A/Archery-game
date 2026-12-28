@@ -82,7 +82,8 @@ public class ArrowPhysics : MonoBehaviour
         return total.center + direction * halfLength;
     }
 
-    public void Launch(Vector3 direction, float speed, Transform shooter)
+    public void Launch(Vector3 direction, float speed, Transform shooter,
+                       bool followCamera = true)
     {
         direction.Normalize();
         ignoreRoot = shooter;
@@ -108,7 +109,8 @@ public class ArrowPhysics : MonoBehaviour
         timer = 0f;
         state = State.Flying;
 
-        TakeCamera();
+        if (followCamera)
+            TakeCamera();
     }
 
     private void Update()

@@ -15,6 +15,13 @@ public class BowmasterArrowSpawner : MonoBehaviour
     [Header("Bow Settings")]
     [SerializeField] private Transform bowTransform;
     [SerializeField] private float arrowSpeed = 20f;
+  
+
+    [Header("Hold Time Limits (seconds)")]
+    [SerializeField] private float maxHoldTime = 3f;   // held longer = no shot (0 = no limit)
+    [SerializeField] private float minHoldTime = 0f;   // released sooner = no shot
+
+    private float pressTime;
 
     [Header("Spawn Settings")]
     [SerializeField] private float spawnDelay = 0.5f;
@@ -39,8 +46,12 @@ public class BowmasterArrowSpawner : MonoBehaviour
     private void LateUpdate()
     {
         // The final aim of this frame: the dots and the shot both use it
-        if (bowTransform != null)
-            ShootDirection = (-bowTransform.right).normalized;
+        if (bowTransform == null) return;
+
+        Vector3 aim = (-bowTransform.right).normalized;
+
+
+        ShootDirection = aim;
     }
     public float ArrowSpeed => arrowSpeed;
 
@@ -52,6 +63,7 @@ public class BowmasterArrowSpawner : MonoBehaviour
         if (Mouse.current.leftButton.wasPressedThisFrame)
         {
             mouseHeld = true;
+            pressTime = Time.time;
 
             if (currentArrow == null && spawnCoroutine == null)
                 spawnCoroutine = StartCoroutine(SpawnArrow());
@@ -67,8 +79,24 @@ public class BowmasterArrowSpawner : MonoBehaviour
                 spawnCoroutine = null;
             }
 
-            ReleaseArrow();
+            float holdTime = Time.time - pressTime;
+            bool tooLong = maxHoldTime > 0f && holdTime > maxHoldTime;
+
+            if (tooLong || holdTime < minHoldTime)
+                CancelArrow();
+            else
+                ReleaseArrow();
         }
+    }
+
+    // Removes the drawn arrow without shooting it
+    private void CancelArrow()
+    {
+        if (currentArrow != null)
+            Destroy(currentArrow);
+
+        currentArrow = null;
+        currentRb = null;
     }
 
     private IEnumerator SpawnArrow()
@@ -119,6 +147,12 @@ public class BowmasterArrowSpawner : MonoBehaviour
         Vector3 shootDirection = ShootDirection != Vector3.zero
             ? ShootDirection
             : (-bowTransform.right).normalized;
+
+        // Point the held arrow along the corrected direction
+        Vector3 rawAim = (-bowTransform.right).normalized;
+        currentArrow.transform.rotation =
+            Quaternion.FromToRotation(rawAim, shootDirection) *
+            currentArrow.transform.rotation;
 
         // ArrowPhysics on the prefab handles flight, hits and camera
         if (currentArrow.TryGetComponent(out ArrowPhysics arrow))
