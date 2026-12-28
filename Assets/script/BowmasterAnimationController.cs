@@ -1,4 +1,3 @@
-
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -16,6 +15,9 @@ public class BowmasterAnimationController : MonoBehaviour
     [SerializeField] private float maxAngle = 45f;
     [SerializeField] private float smoothness = 12f;
 
+    [Header("Return Settings")]
+    [SerializeField] private float returnDelay = 0.3f;
+
     [Header("Animator Settings")]
     [SerializeField] private string layerName = "upperbody";
     [SerializeField] private string finalStateName = "New State";
@@ -25,6 +27,8 @@ public class BowmasterAnimationController : MonoBehaviour
 
     private float currentAngle;
     private float targetAngle;
+    private float originalAngle;
+    private float returnTimer = -1f;   // -1 means no return is pending
 
     private int aimHash;
     private int fireHash;
@@ -61,12 +65,10 @@ public class BowmasterAnimationController : MonoBehaviour
 
         if (aimObject != null)
         {
-            currentAngle = aimObject.localEulerAngles.x;
-
-            if (currentAngle > 180f)
-                currentAngle -= 360f;
-
-            targetAngle = currentAngle;
+            // Read the same axis (Z) that gets rotated
+            originalAngle = Mathf.DeltaAngle(0f, aimObject.localEulerAngles.z);
+            currentAngle = originalAngle;
+            targetAngle = originalAngle;
         }
     }
 
@@ -99,6 +101,7 @@ public class BowmasterAnimationController : MonoBehaviour
             }
         }
 
+        UpdateReturn();
         CheckFinalAnimationState();
     }
 
@@ -111,6 +114,7 @@ public class BowmasterAnimationController : MonoBehaviour
     private void StartAiming()
     {
         isAiming = true;
+        returnTimer = -1f;
 
         animator.SetBool(aimHash, true);
         animator.SetBool(fireHash, false);
@@ -151,11 +155,27 @@ public class BowmasterAnimationController : MonoBehaviour
         aimObject.localEulerAngles = rotation;
     }
 
+    // RETURN TO ORIGINAL ANGLE AFTER RELEASE
+    private void UpdateReturn()
+    {
+        if (returnTimer < 0f)
+            return;
+
+        returnTimer += Time.deltaTime;
+
+        if (returnTimer >= returnDelay)
+        {
+            targetAngle = originalAngle;
+            returnTimer = -1f;
+        }
+    }
+
     // START FIRING
     private void StartFiring()
     {
         isAiming = false;
         waitingForFinalState = true;
+        returnTimer = 0f;
 
         animator.SetBool(fireHash, true);
 

@@ -1,16 +1,16 @@
-
 using UnityEngine;
 using UnityEngine.InputSystem;
 using System.Collections;
 
+// Runs after the bow has rotated, but before TrajectoryLine
+[DefaultExecutionOrder(90)]
 public class BowmasterArrowSpawner : MonoBehaviour
 {
     [Header("Arrow Settings")]
     [SerializeField] private GameObject arrowPrefab;
-    [SerializeField] private Transform arrowSpawnPoint;
 
-    [Header("Rotation Settings")]
-    [SerializeField] private Vector3 arrowRotationOffset;
+    [Tooltip("Arrow placed in the scene exactly where the spawned arrow should appear")]
+    [SerializeField] private Transform arrowReference;
 
     [Header("Bow Settings")]
     [SerializeField] private Transform bowTransform;
@@ -24,6 +24,25 @@ public class BowmasterArrowSpawner : MonoBehaviour
 
     private Coroutine spawnCoroutine;
     private bool mouseHeld;
+
+    private void Start()
+    {
+        // The reference arrow is only a position guide, so hide it
+        if (arrowReference != null)
+            arrowReference.gameObject.SetActive(false);
+    }
+
+    // Read by TrajectoryLine
+    public GameObject CurrentArrow => currentArrow;
+    public Vector3 ShootDirection { get; private set; }
+
+    private void LateUpdate()
+    {
+        // The final aim of this frame: the dots and the shot both use it
+        if (bowTransform != null)
+            ShootDirection = (-bowTransform.right).normalized;
+    }
+    public float ArrowSpeed => arrowSpeed;
 
     private void Update()
     {
@@ -62,33 +81,21 @@ public class BowmasterArrowSpawner : MonoBehaviour
             yield break;
         }
 
-        if (arrowPrefab == null || arrowSpawnPoint == null ||
-            bowTransform == null)
+        if (arrowPrefab == null || arrowReference == null || bowTransform == null)
         {
             Debug.LogWarning("Assign all Arrow and Bow references!");
             spawnCoroutine = null;
             yield break;
         }
 
-        // Calculate shooting direction
-        Vector3 shootDirection = -bowTransform.right;
+        // Spawn under the same parent as the reference arrow
+        currentArrow = Instantiate(arrowPrefab, arrowReference.parent);
 
-        // Calculate arrow rotation at spawn time
-        Quaternion aimRotation =
-            Quaternion.LookRotation(shootDirection);
-
-        Quaternion finalRotation =
-            aimRotation * Quaternion.Euler(arrowRotationOffset);
-
-        // Spawn arrow with correct rotation
-        currentArrow = Instantiate(
-            arrowPrefab,
-            arrowSpawnPoint.position,
-            finalRotation
-        );
-
-        // Parent arrow to hand
-        currentArrow.transform.SetParent(arrowSpawnPoint, true);
+        // Copy position, rotation and size so it overlaps exactly
+        currentArrow.transform.localPosition = arrowReference.localPosition;
+        currentArrow.transform.localRotation = arrowReference.localRotation;
+        currentArrow.transform.localScale = arrowReference.localScale;
+        currentArrow.SetActive(true);
 
         currentRb = currentArrow.GetComponent<Rigidbody>();
 
@@ -96,9 +103,9 @@ public class BowmasterArrowSpawner : MonoBehaviour
         {
             currentRb.isKinematic = true;
             currentRb.useGravity = false;
+            // Interpolation can make a held arrow lag behind the hand
+            currentRb.interpolation = RigidbodyInterpolation.None;
         }
-
-        Debug.Log("Arrow spawned with correct rotation!");
 
         spawnCoroutine = null;
     }
@@ -108,32 +115,18 @@ public class BowmasterArrowSpawner : MonoBehaviour
         if (currentArrow == null)
             return;
 
-        // Get shooting direction
-        Vector3 shootDirection = -bowTransform.right;
-        shootDirection.Normalize();
+        // Fire exactly where the dots were last drawn
+        Vector3 shootDirection = ShootDirection != Vector3.zero
+            ? ShootDirection
+            : (-bowTransform.right).normalized;
 
-        // Detach from hand
-        currentArrow.transform.SetParent(null, true);
-
-        // Keep the same rotation it had while held
-        currentArrow.transform.rotation =
-            Quaternion.LookRotation(shootDirection) *
-            Quaternion.Euler(arrowRotationOffset);
-
-        currentRb = currentArrow.GetComponent<Rigidbody>();
-
-        if (currentRb != null)
-        {
-            currentRb.isKinematic = false;
-            currentRb.useGravity = false;
-
-            currentRb.linearVelocity = shootDirection * arrowSpeed;
-            currentRb.angularVelocity = Vector3.zero;
-        }
+        // ArrowPhysics on the prefab handles flight, hits and camera
+        if (currentArrow.TryGetComponent(out ArrowPhysics arrow))
+            arrow.Launch(shootDirection, arrowSpeed, transform.root);
+        else
+            Debug.LogWarning("Add ArrowPhysics to the arrow prefab!");
 
         currentArrow = null;
         currentRb = null;
-
-        Debug.Log("Arrow released and moving!");
     }
 }
