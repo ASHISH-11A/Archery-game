@@ -48,7 +48,7 @@ public class BowMovement : MonoBehaviour
         if (Pointer.current == null)
             return;
 
-        if (Pointer.current.press.wasPressedThisFrame && TurnManager.PlayerCanShoot)
+        if (Pointer.current.press.wasPressedThisFrame && TurnManager.PlayerCanShoot && !GameMenu.BlocksInput())
             StartMove(PullString());
 
         if (Pointer.current.press.wasReleasedThisFrame)

@@ -22,6 +22,9 @@ public class BowmasterAnimationController : MonoBehaviour
     [SerializeField] private string layerName = "upperbody";
     [SerializeField] private string finalStateName = "New State";
 
+    // Changed by the settings slider
+    public float Sensitivity { get => sensitivity; set => sensitivity = value; }
+
     private bool isAiming = false;
     private bool waitingForFinalState = false;
 
@@ -80,7 +83,7 @@ public class BowmasterAnimationController : MonoBehaviour
         // LEFT CLICK PRESSED
         if (Pointer.current.press.wasPressedThisFrame)
         {
-            if (!isAiming && !waitingForFinalState && TurnManager.PlayerCanShoot)
+            if (!isAiming && !waitingForFinalState && TurnManager.PlayerCanShoot && !GameMenu.BlocksInput())
             {
                 StartAiming();
             }

@@ -73,7 +73,7 @@ public class BowmasterArrowSpawner : MonoBehaviour
         if (Pointer.current == null)
             return;
 
-        if (Pointer.current.press.wasPressedThisFrame && TurnManager.PlayerCanShoot)
+        if (Pointer.current.press.wasPressedThisFrame && TurnManager.PlayerCanShoot && !GameMenu.BlocksInput())
         {
             mouseHeld = true;
             pressTime = Time.time;

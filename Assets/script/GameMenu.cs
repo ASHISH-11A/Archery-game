@@ -1,0 +1,207 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+public class GameMenu : MonoBehaviour
+{
+    [Header("Panels")]
+    [SerializeField] private GameObject mainMenuPanel;
+    [SerializeField] private GameObject pausePanel;
+    [SerializeField] private GameObject settingsPanel;
+    [SerializeField] private GameObject gameOverPanel;
+
+    [Header("Buttons (leave empty if not used)")]
+    [SerializeField] private Button playButton;
+    [SerializeField] private Button pauseButton;
+    [SerializeField] private Button resumeButton;
+    [SerializeField] private Button[] retryButtons;
+    [SerializeField] private Button[] homeButtons;
+    [SerializeField] private Button[] settingsButtons;
+    [SerializeField] private Button closeSettingsButton;
+    [SerializeField] private Button[] quitButtons;
+
+    [Header("Settings")]
+    [SerializeField] private Slider sensitivitySlider;
+    [SerializeField] private Slider volumeSlider;
+    [SerializeField] private BowmasterAnimationController playerAim;
+
+    [Header("Game Over")]
+    [SerializeField] private Health playerHealth;
+    [SerializeField] private Health enemyHealth;
+    [SerializeField] private float gameOverDelay = 2f;
+
+    private static bool skipMainMenu;    // stays true after Retry
+    private static bool paused;
+    private float overTimer;
+
+    private void Awake()
+    {
+        Add(playButton, Play);
+        Add(pauseButton, Pause);
+        Add(resumeButton, Resume);
+        Add(closeSettingsButton, CloseSettings);
+        foreach (Button b in retryButtons) Add(b, Retry);
+        foreach (Button b in homeButtons) Add(b, Home);
+        foreach (Button b in settingsButtons) Add(b, OpenSettings);
+        foreach (Button b in quitButtons) Add(b, Quit);
+
+        float sensitivity = PlayerPrefs.GetFloat("sensitivity", 0.15f);
+        float volume = PlayerPrefs.GetFloat("volume", 1f);
+        SetupSlider(sensitivitySlider, 0.05f, 0.5f, sensitivity, SetSensitivity);
+        SetupSlider(volumeSlider, 0f, 1f, volume, SetVolume);
+        SetSensitivity(sensitivity);
+        SetVolume(volume);
+
+        Show(settingsPanel, false);
+        Show(pausePanel, false);
+        Show(gameOverPanel, false);
+
+        bool showMenu = mainMenuPanel != null && !skipMainMenu;
+        Show(mainMenuPanel, showMenu);
+        Show(pauseButton, !showMenu);
+        SetPaused(showMenu);
+    }
+
+    private void Update()
+    {
+        // Android back button (Escape on a keyboard)
+        if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
+        {
+            if (settingsPanel != null && settingsPanel.activeSelf) CloseSettings();
+            else if (pausePanel != null && pausePanel.activeSelf) Resume();
+            else if (!paused) Pause();
+        }
+
+        bool over = (playerHealth != null && playerHealth.IsDead) ||
+                    (enemyHealth != null && enemyHealth.IsDead);
+        if (over && gameOverPanel != null && !gameOverPanel.activeSelf)
+        {
+            overTimer += Time.deltaTime;
+            if (overTimer >= gameOverDelay)
+            {
+                Show(gameOverPanel, true);
+                Show(pauseButton, false);
+                SetPaused(true);
+            }
+        }
+    }
+
+    // Used by the bow scripts: true if this touch must not draw the bow
+    public static bool BlocksInput()
+    {
+        if (paused) return true;
+        if (EventSystem.current == null || Pointer.current == null) return false;
+
+        var data = new PointerEventData(EventSystem.current)
+            { position = Pointer.current.position.ReadValue() };
+        var hits = new List<RaycastResult>();
+        EventSystem.current.RaycastAll(data, hits);
+
+        foreach (RaycastResult hit in hits)
+        {
+            Selectable control = hit.gameObject.GetComponentInParent<Selectable>();
+            if (control != null && control.interactable) return true;
+        }
+        return false;
+    }
+
+    public void Play()
+    {
+        Show(mainMenuPanel, false);
+        Show(pauseButton, true);
+        SetPaused(false);
+    }
+
+    public void Pause()
+    {
+        Show(pausePanel, true);
+        Show(pauseButton, false);
+        SetPaused(true);
+    }
+
+    public void Resume()
+    {
+        Show(pausePanel, false);
+        Show(pauseButton, true);
+        SetPaused(false);
+    }
+
+    public void Retry() => Reload(true);
+    public void Home() => Reload(false);
+    public void OpenSettings() => Show(settingsPanel, true);
+
+    public void CloseSettings()
+    {
+        Show(settingsPanel, false);
+        PlayerPrefs.Save();
+    }
+
+    public void Quit()
+    {
+        PlayerPrefs.Save();
+#if UNITY_EDITOR
+        UnityEditor.EditorApplication.isPlaying = false;
+#else
+        Application.Quit();
+#endif
+    }
+
+    public void SetSensitivity(float value)
+    {
+        PlayerPrefs.SetFloat("sensitivity", value);
+        if (playerAim != null) playerAim.Sensitivity = value;
+    }
+
+    public void SetVolume(float value)
+    {
+        PlayerPrefs.SetFloat("volume", value);
+        AudioListener.volume = value;
+    }
+
+    private void Reload(bool skipMenu)
+    {
+        skipMainMenu = skipMenu;
+        SetPaused(false);
+        SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+
+    private void OnDestroy()
+    {
+        paused = false;
+        Time.timeScale = 1f;
+    }
+
+    private static void SetPaused(bool value)
+    {
+        paused = value;
+        Time.timeScale = value ? 0f : 1f;
+    }
+
+    private static void Add(Button button, UnityEngine.Events.UnityAction action)
+    {
+        if (button != null) button.onClick.AddListener(action);
+    }
+
+    private static void SetupSlider(Slider slider, float min, float max, float value,
+                                    UnityEngine.Events.UnityAction<float> action)
+    {
+        if (slider == null) return;
+        slider.minValue = min;
+        slider.maxValue = max;
+        slider.SetValueWithoutNotify(value);
+        slider.onValueChanged.AddListener(action);
+    }
+
+    private static void Show(GameObject panel, bool visible)
+    {
+        if (panel != null) panel.SetActive(visible);
+    }
+
+    private static void Show(Button button, bool visible)
+    {
+        if (button != null) button.gameObject.SetActive(visible);
+    }
+}
