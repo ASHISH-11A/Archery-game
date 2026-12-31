@@ -2,6 +2,8 @@ using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.UI;
 using TMPro;
+using UnityEngine.Animations;
+using UnityEngine.Playables;
 using System.Collections;
 using System.Collections.Generic;
 
@@ -16,6 +18,8 @@ public class Health : MonoBehaviour
         public bool instantKill;
         public Color textColor;
         public UnityEvent onHit;             // sound, particles, etc.
+        public AnimationClip hitAnimation;   // drag a clip: plays when hurt
+        public AnimationClip deathAnimation; // drag a clip: plays when this hit kills
         [HideInInspector] public bool initialized;
     }
 
@@ -39,6 +43,17 @@ public class Health : MonoBehaviour
     [SerializeField] private Slider healthSlider;
     [SerializeField] private TMP_Text healthText;                    // optional
     [SerializeField] private string healthFormat = "{current} / {max}";
+
+    [Header("Animation")]
+    [SerializeField] private Animator animator;          // empty = found automatically
+    [SerializeField] private Behaviour[] disableOnDeath; // extra scripts to stop
+    [SerializeField] private float blendTime = 0.15f;    // smooths the change
+
+    private PlayableGraph graph;
+    private Coroutine clipRoutine;
+    private bool rootMotion;
+
+    private HitZone lastZone;
 
     [Header("Death")]
     [SerializeField] private bool fallOnDeath = true;
@@ -66,6 +81,8 @@ public class Health : MonoBehaviour
     private void Awake()
     {
         currentHealth = maxHealth;
+        if (animator == null)
+            animator = GetComponentInChildren<Animator>();
         UpdateUI();
 
         // Connect every listed collider to this script
@@ -100,7 +117,11 @@ public class Health : MonoBehaviour
             zone.textColor, textDuration, textSize, textHeight);
 
         zone.onHit?.Invoke();
+        lastZone = zone;                     // decides which animation plays
         TakeDamage(damage);
+
+        if (!isDead)
+            PlayClip(zone.hitAnimation, false);
     }
 
     public void TakeDamage(float damage)
@@ -120,13 +141,91 @@ public class Health : MonoBehaviour
         foreach (Collider c in GetComponentsInChildren<Collider>())
             c.enabled = false;
 
-        if (TryGetComponent(out Animator animator))
-            animator.enabled = false;
+        // Stop the bow scripts so they don't fight the death animation
+        foreach (MonoBehaviour script in GetComponentsInChildren<MonoBehaviour>())
+        {
+            if (script is BowmasterAnimationController || script is BowMovement ||
+                script is BowmasterArrowSpawner)
+                script.enabled = false;
+        }
+        foreach (Behaviour script in disableOnDeath)
+            if (script != null) script.enabled = false;
 
         onDeath?.Invoke();
 
-        if (fallOnDeath)
-            StartCoroutine(FallDown());
+        if (lastZone != null && lastZone.deathAnimation != null && animator != null)
+        {
+            PlayClip(lastZone.deathAnimation, true);
+        }
+        else
+        {
+            StopClip();
+            if (animator != null) animator.enabled = false;
+            if (fallOnDeath) StartCoroutine(FallDown());
+        }
+    }
+
+    // Plays a clip over the Animator, without any Animator setup
+    private void PlayClip(AnimationClip clip, bool holdLastFrame)
+    {
+        if (clip == null || animator == null) return;
+
+        StopClip();
+        rootMotion = animator.applyRootMotion;
+        animator.applyRootMotion = false;    // stops the character sliding
+
+        graph = PlayableGraph.Create("HitAnimation");
+        var output = AnimationPlayableOutput.Create(graph, "Hit", animator);
+        var playable = AnimationClipPlayable.Create(graph, clip);
+        output.SetSourcePlayable(playable);
+        output.SetWeight(0f);
+        graph.Play();
+
+        clipRoutine = StartCoroutine(RunClip(output, playable, clip.length, holdLastFrame));
+    }
+
+    private IEnumerator RunClip(AnimationPlayableOutput output, AnimationClipPlayable playable,
+                                float length, bool holdLastFrame)
+    {
+        float blend = Mathf.Max(blendTime, 0.01f);
+
+        for (float t = 0f; t < length; t += Time.deltaTime)
+        {
+            float weight = Mathf.Clamp01(t / blend);
+            if (!holdLastFrame)
+                weight = Mathf.Min(weight, Mathf.Clamp01((length - t) / blend));
+            output.SetWeight(weight);
+            yield return null;
+        }
+
+        if (holdLastFrame)
+        {
+            output.SetWeight(1f);
+            playable.SetTime(length - 0.001f);
+            playable.SetSpeed(0);           // stay lying down
+        }
+        else
+        {
+            clipRoutine = null;
+            StopClip();                     // back to the normal Animator
+        }
+    }
+
+    private void StopClip()
+    {
+        if (clipRoutine != null) StopCoroutine(clipRoutine);
+        clipRoutine = null;
+
+        if (graph.IsValid())
+        {
+            graph.Destroy();
+            if (animator != null) animator.applyRootMotion = rootMotion;
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (graph.IsValid()) graph.Destroy();
     }
 
     private IEnumerator FallDown()
