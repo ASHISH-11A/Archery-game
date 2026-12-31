@@ -74,26 +74,26 @@ public class BowmasterAnimationController : MonoBehaviour
 
     private void Update()
     {
-        if (Mouse.current == null)
+        if (Pointer.current == null)
             return;
 
         // LEFT CLICK PRESSED
-        if (Mouse.current.leftButton.wasPressedThisFrame)
+        if (Pointer.current.press.wasPressedThisFrame)
         {
-            if (!isAiming && !waitingForFinalState)
+            if (!isAiming && !waitingForFinalState && TurnManager.PlayerCanShoot)
             {
                 StartAiming();
             }
         }
 
         // MOUSE MOVEMENT WHILE HOLDING
-        if (isAiming && Mouse.current.leftButton.isPressed)
+        if (isAiming && Pointer.current.press.isPressed)
         {
             UpdateAiming();
         }
 
         // LEFT CLICK RELEASED
-        if (Mouse.current.leftButton.wasReleasedThisFrame)
+        if (Pointer.current.press.wasReleasedThisFrame)
         {
             if (isAiming)
             {
@@ -125,7 +125,9 @@ public class BowmasterAnimationController : MonoBehaviour
     // MOUSE UP AND DOWN
     private void UpdateAiming()
     {
-        float mouseY = Mouse.current.delta.ReadValue().y;
+        // Scaled so a swipe feels the same on every screen size
+        float mouseY = Pointer.current.delta.ReadValue().y
+                       * (1080f / Screen.height);
 
         targetAngle -= mouseY * sensitivity;
 

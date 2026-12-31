@@ -1,4 +1,3 @@
-
 using UnityEngine;
 using UnityEngine.InputSystem;
 using System.Collections;
@@ -6,10 +5,14 @@ using System.Collections;
 public class BowMovement : MonoBehaviour
 {
     [Header("Bow Object")]
-    [SerializeField] private Transform bowObject;
+    [SerializeField] private Transform bowObject;       // the part that gets pulled
 
-    [Header("Target Position")]
-    [SerializeField] private Vector3 targetPosition;
+    [Header("String Alignment")]
+    [Tooltip("Empty child of the string, exactly where the arrow should touch it")]
+    [SerializeField] private Transform stringPoint;
+
+    [Tooltip("Empty child at the back end of the reference arrow")]
+    [SerializeField] private Transform arrowNock;
 
     [Header("Movement Speeds")]
     [SerializeField] private float moveToTargetSpeed = 8f;
@@ -19,8 +22,7 @@ public class BowMovement : MonoBehaviour
     [SerializeField] private float returnDelay = 0.5f;
 
     private Vector3 originalPosition;
-
-    private Coroutine returnCoroutine;
+    private Coroutine moveCoroutine;
 
     private void Start()
     {
@@ -28,66 +30,80 @@ public class BowMovement : MonoBehaviour
             bowObject = transform;
 
         originalPosition = bowObject.localPosition;
+
+        if (stringPoint == null || arrowNock == null)
+        {
+            Debug.LogWarning("Assign String Point and Arrow Nock!");
+            enabled = false;
+        }
+        else if (arrowNock.IsChildOf(bowObject))
+        {
+            Debug.LogWarning("Arrow Nock must not be a child of the pulled object!");
+            enabled = false;
+        }
     }
 
     private void Update()
     {
-        if (Mouse.current == null)
+        if (Pointer.current == null)
             return;
 
-        // LEFT MOUSE BUTTON PRESSED
-        if (Mouse.current.leftButton.wasPressedThisFrame)
-        {
-            if (returnCoroutine != null)
-            {
-                StopCoroutine(returnCoroutine);
-                returnCoroutine = null;
-            }
+        if (Pointer.current.press.wasPressedThisFrame && TurnManager.PlayerCanShoot)
+            StartMove(PullString());
 
-            StartCoroutine(MoveBow(targetPosition, moveToTargetSpeed));
-
-            Debug.Log("Bow moving to target position");
-        }
-
-        // LEFT MOUSE BUTTON RELEASED
-        if (Mouse.current.leftButton.wasReleasedThisFrame)
-        {
-            if (returnCoroutine != null)
-                StopCoroutine(returnCoroutine);
-
-            returnCoroutine = StartCoroutine(ReturnBowAfterDelay());
-        }
+        if (Pointer.current.press.wasReleasedThisFrame)
+            StartMove(ReturnBow());
     }
 
-    private IEnumerator ReturnBowAfterDelay()
+    private void StartMove(IEnumerator routine)
     {
-        // Wait after mouse release
-        yield return new WaitForSeconds(returnDelay);
+        // Only one movement runs at a time, so pull and return never fight
+        if (moveCoroutine != null)
+            StopCoroutine(moveCoroutine);
 
-        Debug.Log("Bow returning to original position");
-
-        // Return to original position
-        yield return StartCoroutine(
-            MoveBow(originalPosition, returnSpeed)
-        );
-
-        returnCoroutine = null;
+        moveCoroutine = StartCoroutine(routine);
     }
 
-    private IEnumerator MoveBow(Vector3 destination, float speed)
+    // Position that puts the string point exactly on the arrow's end
+    private Vector3 GetPullPosition()
     {
-        while (Vector3.Distance(
-            bowObject.localPosition, destination) > 0.001f)
+        Vector3 world = bowObject.position +
+                        (arrowNock.position - stringPoint.position);
+
+        return bowObject.parent != null
+            ? bowObject.parent.InverseTransformPoint(world)
+            : world;
+    }
+
+    private IEnumerator PullString()
+    {
+        // Keeps following the nock while held, even if the bow rotates
+        while (true)
         {
             bowObject.localPosition = Vector3.MoveTowards(
                 bowObject.localPosition,
-                destination,
-                speed * Time.deltaTime
-            );
+                GetPullPosition(),
+                moveToTargetSpeed * Time.deltaTime);
+
+            yield return null;
+        }
+    }
+
+    private IEnumerator ReturnBow()
+    {
+        yield return new WaitForSeconds(returnDelay);
+
+        while (Vector3.Distance(bowObject.localPosition, originalPosition) > 0.001f)
+        {
+            bowObject.localPosition = Vector3.MoveTowards(
+                bowObject.localPosition,
+                originalPosition,
+                returnSpeed * Time.deltaTime);
 
             yield return null;
         }
 
-        bowObject.localPosition = destination;
+        bowObject.localPosition = originalPosition;
+        moveCoroutine = null;
     }
 }

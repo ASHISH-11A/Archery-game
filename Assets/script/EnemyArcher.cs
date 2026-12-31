@@ -34,6 +34,12 @@ public class EnemyArcher : MonoBehaviour
     [SerializeField] private float missAmount = 0.8f;     // 0 = never misses
     [SerializeField] private bool cameraFollowsArrow = false;
 
+    public bool TurnBased { get; set; }
+    public event System.Action<ArrowPhysics> Shot;
+    private bool myTurn;
+
+    public void StartTurn() => myTurn = true;
+
     private GameObject currentArrow;
     private Vector3 stringStart;
     private bool drawing;
@@ -71,6 +77,12 @@ public class EnemyArcher : MonoBehaviour
     {
         while (CanFight)
         {
+            if (TurnBased)
+            {
+                yield return new WaitUntil(() => myTurn);
+                myTurn = false;
+            }
+
             yield return new WaitForSeconds(timeBetweenShots);
             if (!CanFight) break;
 
@@ -131,7 +143,9 @@ public class EnemyArcher : MonoBehaviour
             Quaternion.FromToRotation(-bowTransform.right, direction) *
             currentArrow.transform.rotation;
 
-        arrow.Launch(direction, arrowSpeed, transform.root, cameraFollowsArrow);
+        arrow.Launch(direction, arrowSpeed, transform.root,
+                     TurnBased || cameraFollowsArrow);
+        Shot?.Invoke(arrow);
         currentArrow = null;
     }
 

@@ -82,6 +82,10 @@ public class ArrowPhysics : MonoBehaviour
         return total.center + direction * halfLength;
     }
 
+    public static bool ManualCamera;                 // set by TurnManager
+    public static void ReleaseCamera() => cameraOwner = null;
+    public bool HasLanded => state == State.Stuck;
+
     public void Launch(Vector3 direction, float speed, Transform shooter,
                        bool followCamera = true)
     {
@@ -266,7 +270,7 @@ public class ArrowPhysics : MonoBehaviour
     private void ReturnCamera()
     {
         if (cameraOwner != this) return;
-        if (cam != null)
+        if (cam != null && !ManualCamera)
             cam.transform.SetPositionAndRotation(homePosition, homeRotation);
         cameraOwner = null;
     }

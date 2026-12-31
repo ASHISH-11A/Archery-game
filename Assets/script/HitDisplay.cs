@@ -33,7 +33,7 @@ public class HitDisplay : MonoBehaviour
                 fontStyle = FontStyle.Bold
             };
 
-        style.fontSize = Mathf.RoundToInt(Screen.height * size);
+        style.fontSize = Mathf.RoundToInt(Mathf.Min(Screen.height, Screen.width * 1.6f) * size);
         style.normal.textColor = color;
         GUI.Label(new Rect(0, Screen.height * height, Screen.width, style.fontSize * 2),
                   message, style);

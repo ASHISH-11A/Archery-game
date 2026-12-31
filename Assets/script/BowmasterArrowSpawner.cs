@@ -15,7 +15,7 @@ public class BowmasterArrowSpawner : MonoBehaviour
     [Header("Bow Settings")]
     [SerializeField] private Transform bowTransform;
     [SerializeField] private float arrowSpeed = 20f;
-  
+    [SerializeField] private EnemyAim enemyAim;
 
     [Header("Hold Time Limits (seconds)")]
     [SerializeField] private float maxHoldTime = 3f;   // held longer = no shot (0 = no limit)
@@ -34,6 +34,12 @@ public class BowmasterArrowSpawner : MonoBehaviour
 
     private void Start()
     {
+        // Connect EnemyAim even if the Inspector field was left empty
+        if (enemyAim == null)
+            enemyAim = FindAnyObjectByType<EnemyAim>();
+        if (enemyAim == null)
+            Debug.LogWarning("No EnemyAim in the scene: arrows will not aim at the object.");
+
         // The reference arrow is only a position guide, so hide it
         if (arrowReference != null)
             arrowReference.gameObject.SetActive(false);
@@ -50,17 +56,24 @@ public class BowmasterArrowSpawner : MonoBehaviour
 
         Vector3 aim = (-bowTransform.right).normalized;
 
+        if (enemyAim != null && currentArrow != null &&
+            currentArrow.TryGetComponent(out ArrowPhysics arrow))
+        {
+            Vector3 start = arrow.GetTipPosition(aim);
+            aim = enemyAim.Correct(start, aim, arrowSpeed, arrow);
+        }
 
         ShootDirection = aim;
     }
     public float ArrowSpeed => arrowSpeed;
+    public event System.Action<ArrowPhysics> Shot;
 
     private void Update()
     {
-        if (Mouse.current == null)
+        if (Pointer.current == null)
             return;
 
-        if (Mouse.current.leftButton.wasPressedThisFrame)
+        if (Pointer.current.press.wasPressedThisFrame && TurnManager.PlayerCanShoot)
         {
             mouseHeld = true;
             pressTime = Time.time;
@@ -69,7 +82,7 @@ public class BowmasterArrowSpawner : MonoBehaviour
                 spawnCoroutine = StartCoroutine(SpawnArrow());
         }
 
-        if (Mouse.current.leftButton.wasReleasedThisFrame)
+        if (Pointer.current.press.wasReleasedThisFrame)
         {
             mouseHeld = false;
 
@@ -156,9 +169,14 @@ public class BowmasterArrowSpawner : MonoBehaviour
 
         // ArrowPhysics on the prefab handles flight, hits and camera
         if (currentArrow.TryGetComponent(out ArrowPhysics arrow))
+        {
             arrow.Launch(shootDirection, arrowSpeed, transform.root);
+            Shot?.Invoke(arrow);
+        }
         else
+        {
             Debug.LogWarning("Add ArrowPhysics to the arrow prefab!");
+        }
 
         currentArrow = null;
         currentRb = null;

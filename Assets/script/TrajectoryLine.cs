@@ -11,7 +11,6 @@ public class TrajectoryLine : MonoBehaviour
     [SerializeField] private float dotSpacing = 0.5f;
     [SerializeField] private float dotSize = 0.08f;
     [SerializeField] private Material dotMaterial;
-    [SerializeField] private bool keepAfterShot = true;   // turn off after testing
 
     private Transform[] dots;
 
@@ -46,10 +45,6 @@ public class TrajectoryLine : MonoBehaviour
             spawner.CurrentArrow.TryGetComponent(out ArrowPhysics arrow))
         {
             shown = DrawPath(arrow);
-        }
-        else if (keepAfterShot)
-        {
-            return;   // leave the last path visible for comparison
         }
 
         for (int i = shown; i < dots.Length; i++)
