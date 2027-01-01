@@ -9,6 +9,6 @@ public class MobileSettings : MonoBehaviour
     {
         Application.targetFrameRate = frameRate;
         Screen.sleepTimeout = SleepTimeout.NeverSleep;
-        Screen.orientation = ScreenOrientation.LandscapeLeft;
+        Screen.orientation = ScreenOrientation.Portrait;
     }
 }

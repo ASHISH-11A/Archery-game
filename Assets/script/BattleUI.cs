@@ -29,13 +29,18 @@ public class BattleUI : MonoBehaviour
         if (spawner != null) spawner.Shot += OnShot;
 
         GameMenu menu = FindAnyObjectByType<GameMenu>();
-        if (menu != null)
-        {
-            menuButton.onClick.AddListener(menu.Pause);
+        if (menu == null)
+            Debug.LogWarning("BattleUI: no GameMenu in the scene, so M cannot open a menu. " +
+                             "Run Tools > Build Battle UI.", this);
+        else if (pauseButton != null)
             pauseButton.onClick.AddListener(menu.TogglePause);
-        }
 
-        comboText.text = "";
+        if (timeText == null || roundText == null || blueScoreText == null ||
+            redScoreText == null || comboText == null)
+            Debug.LogWarning("BattleUI: some text fields are empty. " +
+                             "Run Tools > Build Battle UI again.", this);
+
+        SetText(comboText, "");
         ShowRound(blueScore + redScore + 1);
     }
 
@@ -68,7 +73,7 @@ public class BattleUI : MonoBehaviour
 
         waitingForResult = false;
         combo = enemy.CurrentHealth < healthAtShot ? combo + 1 : 0;
-        comboText.text = combo > 1 ? "COMBO x" + combo : "";
+        SetText(comboText, combo > 1 ? "COMBO x" + combo : "");
     }
 
     private void Update()
@@ -89,22 +94,27 @@ public class BattleUI : MonoBehaviour
         }
 
         if (!roundScored) time += Time.deltaTime;
-        timeText.text = $"{(int)time / 60:00}:{(int)time % 60:00}";
+        SetText(timeText, $"{(int)time / 60:00}:{(int)time % 60:00}");
     }
 
     private void ShowRound(int round)
     {
-        roundText.text = $"ROUND {round:00}";
-        blueScoreText.text = blueScore.ToString();
-        redScoreText.text = redScore.ToString();
+        SetText(roundText, $"ROUND {round:00}");
+        SetText(blueScoreText, blueScore.ToString());
+        SetText(redScoreText, redScore.ToString());
     }
 
     private static void SetHealth(Health health, RectTransform small,
                                   RectTransform big, TMP_Text label)
     {
         float amount = Mathf.Clamp01(health.CurrentHealth / health.MaxHealth);
-        small.anchorMax = new Vector2(amount, 1f);
-        big.anchorMax = new Vector2(amount, 1f);
-        label.text = $"{health.CurrentHealth:0} / {health.MaxHealth:0}";
+        if (small != null) small.anchorMax = new Vector2(amount, 1f);
+        if (big != null) big.anchorMax = new Vector2(amount, 1f);
+        SetText(label, $"{health.CurrentHealth:0} / {health.MaxHealth:0}");
+    }
+
+    private static void SetText(TMP_Text label, string value)
+    {
+        if (label != null) label.text = value;
     }
 }

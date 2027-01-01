@@ -18,49 +18,47 @@ public static class BattleUIBuilder
     [MenuItem("Tools/Build Battle UI")]
     static void Build()
     {
-        var root = new GameObject("BattleHUD", typeof(Canvas), typeof(CanvasScaler),
-                                  typeof(GraphicRaycaster), typeof(BattleUI));
-        Undo.RegisterCreatedObjectUndo(root, "Build Battle UI");
+        var old = GameObject.Find("BattleHUD");
+        if (old != null) Undo.DestroyObjectImmediate(old);
+        var oldMenu = GameObject.Find("MenuCanvas");
+        if (oldMenu != null) Undo.DestroyObjectImmediate(oldMenu);
 
-        var canvas = root.GetComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = -1;                 // menu panels stay on top
+        var root = NewCanvas("BattleHUD", -1);
+        var ui = root.AddComponent<BattleUI>();
 
-        var scaler = root.GetComponent<CanvasScaler>();
-        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-        scaler.referenceResolution = new Vector2(1920, 1080);
-        scaler.matchWidthOrHeight = 0.5f;
+        // Everything sits inside the safe area, away from notches
+        var safe = Stretch(root.transform, "SafeArea", Color.clear);
+        safe.gameObject.AddComponent<SafeArea>();
+        Transform c = safe;
 
-        var ui = root.GetComponent<BattleUI>();
-        Transform c = root.transform;
+        Team(c, "Blue", new Vector2(0, 1), 1, "panel_team_blue", "portrait_player",
+             Navy, Blue, out ui.blueSmallBar);
+        Team(c, "Red", new Vector2(1, 1), -1, "panel_team_red", "portrait_enemy",
+             Maroon, Red, out ui.redSmallBar);
 
-        // Top corners: team name, portraits and small health bar
-        Team(c, "Blue", new Vector2(0, 1), 1, Navy, Blue, out ui.blueSmallBar);
-        Team(c, "Red", new Vector2(1, 1), -1, Maroon, Red, out ui.redSmallBar);
-
-        // Top centre: score, round and time
         Vector2 top = new Vector2(0.5f, 1);
-        var middle = Box(c, "RoundPanel", top, new Vector2(0, -20), new Vector2(280, 120), Navy);
-        ui.roundText = Label(middle, "Round", new Vector2(0, 28), "ROUND 01", 32, Color.white);
-        ui.timeText = Label(middle, "Time", new Vector2(0, -20), "00:00", 48, Color.white);
-        var blue = Box(c, "BlueScore", top, new Vector2(-220, -30), new Vector2(140, 70), Navy);
-        ui.blueScoreText = Label(blue, "Value", Vector2.zero, "0", 44, Blue);
-        var red = Box(c, "RedScore", top, new Vector2(220, -30), new Vector2(140, 70), Maroon);
-        ui.redScoreText = Label(red, "Value", Vector2.zero, "0", 44, Red);
+        var middle = Box(c, "RoundPanel", top, new Vector2(0, -260), new Vector2(320, 140), Navy);
+        Skin(middle, "panel_round");
+        ui.roundText = Label(middle, "Round", new Vector2(0, 30), "ROUND 01", 36, Color.white);
+        ui.timeText = Label(middle, "Time", new Vector2(0, -28), "00:00", 52, Color.white);
+        var blue = Box(c, "BlueScore", top, new Vector2(-260, -290), new Vector2(150, 80), Navy);
+        ui.blueScoreText = Label(blue, "Value", Vector2.zero, "0", 52, Blue);
+        var red = Box(c, "RedScore", top, new Vector2(260, -290), new Vector2(150, 80), Maroon);
+        ui.redScoreText = Label(red, "Value", Vector2.zero, "0", 52, Red);
 
-        var combo = Box(c, "Combo", new Vector2(0.75f, 0.72f), Vector2.zero,
-                        new Vector2(400, 90), Color.clear);
-        ui.comboText = Label(combo, "Value", Vector2.zero, "COMBO x3", 64, Gold);
+        var combo = Box(c, "Combo", new Vector2(0.5f, 0.7f), Vector2.zero,
+                        new Vector2(500, 100), Color.clear);
+        ui.comboText = Label(combo, "Value", Vector2.zero, "", 72, Gold);
 
-        // Bottom: large weapon / health panels
-        Weapon(c, "Blue", new Vector2(0, 0), 1, Navy, Blue,
+        Weapon(c, "Blue", new Vector2(0, 0), 1, "panel_weapon_blue", Navy, Blue,
                out ui.blueBigBar, out ui.blueHealthText);
-        Weapon(c, "Red", new Vector2(1, 0), -1, Maroon, Red,
+        Weapon(c, "Red", new Vector2(1, 0), -1, "panel_weapon_red", Maroon, Red,
                out ui.redBigBar, out ui.redHealthText);
 
-        // Left side: M = menu, P = pause
-        ui.menuButton = RoundButton(c, "M", 45);
-        ui.pauseButton = RoundButton(c, "P", -75);
+        ui.menuButton = RoundButton(c, "M", "btn_menu", 70);
+        ui.pauseButton = RoundButton(c, "P", "btn_pause", -80);
+
+        BuildMenus();
 
         if (Object.FindAnyObjectByType<EventSystem>() == null)
         {
@@ -74,47 +72,203 @@ public static class BattleUIBuilder
         Selection.activeGameObject = root;
     }
 
-    static void Team(Transform c, string name, Vector2 anchor, int side,
-                     Color back, Color bar, out RectTransform fill)
+    static GameObject NewCanvas(string name, int order)
     {
-        var title = Box(c, name + "Title", anchor, new Vector2(40 * side, -20),
-                        new Vector2(330, 55), back);
-        Label(title, "Name", Vector2.zero, name.ToUpper() + " TEAM", 32, Color.white);
+        var go = new GameObject(name, typeof(Canvas), typeof(CanvasScaler),
+                                typeof(GraphicRaycaster));
+        Undo.RegisterCreatedObjectUndo(go, "Build UI");
 
-        fill = null;
-        for (int i = 0; i < 3; i++)
+        var canvas = go.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = order;
+
+        var scaler = go.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1080, 1920);   // portrait
+        scaler.matchWidthOrHeight = 0f;
+        return go;
+    }
+
+    // Home screen, M menu, settings and game over, all connected to GameMenu
+    static void BuildMenus()
+    {
+        var root = NewCanvas("MenuCanvas", 10);
+        var menu = root.AddComponent<GameMenu>();
+        Transform c = root.transform;
+
+        var home = Popup(c, "MainMenuPanel", "BOW BATTLE");
+        var play = WideButton(home, "PLAY", 180);
+        var homeSettings = WideButton(home, "SETTINGS", 20);
+        var homeQuit = WideButton(home, "QUIT", -140);
+
+        var pause = Popup(c, "PausePanel", "MENU");
+        var resume = WideButton(pause, "RESUME", 260);
+        var retry = WideButton(pause, "RETRY", 110);
+        var pauseSettings = WideButton(pause, "SETTINGS", -40);
+        var pauseHome = WideButton(pause, "HOME", -190);
+        var pauseQuit = WideButton(pause, "QUIT", -340);
+
+        var over = Popup(c, "GameOverPanel", "ROUND OVER");
+        var next = WideButton(over, "NEXT ROUND", 140);
+        var overHome = WideButton(over, "HOME", -20);
+        var overQuit = WideButton(over, "QUIT", -180);
+
+        var settings = Popup(c, "SettingsPanel", "SETTINGS");   // last = on top
+        var sensitivity = SliderRow(settings, "SENSITIVITY", 180);
+        var volume = SliderRow(settings, "VOLUME", -20);
+        var back = WideButton(settings, "BACK", -260);
+
+        var data = new SerializedObject(menu);
+        Set(data, "mainMenuPanel", home.parent.gameObject);
+        Set(data, "pausePanel", pause.parent.gameObject);
+        Set(data, "gameOverPanel", over.parent.gameObject);
+        Set(data, "settingsPanel", settings.parent.gameObject);
+        Set(data, "playButton", play);
+        Set(data, "resumeButton", resume);
+        Set(data, "closeSettingsButton", back);
+        SetList(data, "retryButtons", retry, next);
+        SetList(data, "homeButtons", pauseHome, overHome);
+        SetList(data, "settingsButtons", homeSettings, pauseSettings);
+        SetList(data, "quitButtons", homeQuit, pauseQuit, overQuit);
+        Set(data, "sensitivitySlider", sensitivity);
+        Set(data, "volumeSlider", volume);
+        Set(data, "playerAim", Object.FindAnyObjectByType<BowmasterAnimationController>());
+        Set(data, "playerHealth", TaggedHealth("Player"));
+        Set(data, "enemyHealth", TaggedHealth("Enemy"));
+        data.ApplyModifiedProperties();
+
+        // Hidden in the editor; GameMenu shows them when needed
+        foreach (var panel in new[] { pause, over, settings })
+            panel.parent.gameObject.SetActive(false);
+    }
+
+    static Health TaggedHealth(string tag)
+    {
+        var found = GameObject.FindWithTag(tag);
+        return found != null ? found.GetComponentInChildren<Health>() : null;
+    }
+
+    static void Set(SerializedObject data, string field, Object value) =>
+        data.FindProperty(field).objectReferenceValue = value;
+
+    static void SetList(SerializedObject data, string field, params Object[] values)
+    {
+        var list = data.FindProperty(field);
+        list.arraySize = values.Length;
+        for (int i = 0; i < values.Length; i++)
+            list.GetArrayElementAtIndex(i).objectReferenceValue = values[i];
+    }
+
+    // Dark full screen with a box in the middle; returns the box
+    static RectTransform Popup(Transform canvas, string name, string title)
+    {
+        var shade = Stretch(canvas, name, new Color(0, 0, 0, 0.75f));
+        shade.GetComponent<Image>().raycastTarget = true;
+
+        var box = Box(shade, "Box", new Vector2(0.5f, 0.5f), Vector2.zero,
+                      new Vector2(860, 1060), Navy);
+        Skin(box, "panel_popup");
+        Label(box, "Title", new Vector2(0, 420), title, 72, Gold);
+        return box;
+    }
+
+    static Button WideButton(RectTransform parent, string text, float y)
+    {
+        var box = Box(parent, text + "Button", new Vector2(0.5f, 0.5f), new Vector2(0, y),
+                      new Vector2(520, 130), Blue * 0.6f + Color.black * 0.4f);
+        Skin(box, "button_wide");
+        box.GetComponent<Image>().raycastTarget = true;
+        Label(box, "Text", Vector2.zero, text, 48, Color.white);
+        return box.gameObject.AddComponent<Button>();
+    }
+
+    static Slider SliderRow(RectTransform parent, string title, float y)
+    {
+        Label(parent, title + "Title", new Vector2(0, y + 70), title, 40, Color.white);
+
+        var go = DefaultControls.CreateSlider(new DefaultControls.Resources());
+        go.name = title + "Slider";
+        var rect = (RectTransform)go.transform;
+        rect.SetParent(parent, false);
+        rect.anchoredPosition = new Vector2(0, y);
+        rect.sizeDelta = new Vector2(600, 40);
+
+        var slider = go.GetComponent<Slider>();
+        slider.fillRect.GetComponent<Image>().color = Gold;
+        slider.handleRect.sizeDelta = new Vector2(60, 20);
+        return slider;
+    }
+
+    static void Team(Transform c, string name, Vector2 anchor, int side, string titleArt,
+                     string face, Color back, Color bar, out RectTransform fill)
+    {
+        var title = Box(c, name + "Title", anchor, new Vector2(30 * side, -30),
+                        new Vector2(480, 75), back);
+        Skin(title, titleArt);
+        Label(title, "Name", Vector2.zero, name.ToUpper() + " TEAM", 34, Color.white);
+
+        var portrait = Box(c, name + "Portrait1", anchor, new Vector2(30 * side, -120),
+                           new Vector2(120, 120), Gold);
+        Skin(portrait, face);
+        var holder = Box(c, name + "SmallBar1", anchor, new Vector2(170 * side, -165),
+                         new Vector2(300, 28), Color.black);
+        fill = Fill(holder, bar);
+    }
+
+    static void Weapon(Transform c, string name, Vector2 anchor, int side, string art,
+                       Color back, Color bar, out RectTransform fill, out TMP_Text value)
+    {
+        var panel = Box(c, name + "Weapon", anchor, new Vector2(15 * side, 30),
+                        new Vector2(515, 180), back);
+        Skin(panel, art);
+        Label(panel, "Title", new Vector2(0, 48), name.ToUpper() + " WEAPON", 32, Color.white);
+        var holder = Box(panel, "BarBack", new Vector2(0.5f, 0.5f), Vector2.zero,
+                         new Vector2(390, 30), Color.black);
+        fill = Fill(holder, bar);
+        value = Label(panel, "Value", new Vector2(0, -48), "100 / 100", 32, Color.white);
+    }
+
+    static Button RoundButton(Transform c, string letter, string art, float y)
+    {
+        var box = Box(c, letter + "Button", new Vector2(0, 0.5f), new Vector2(30, y),
+                      new Vector2(130, 130), Navy);
+        Skin(box, art);
+        box.GetComponent<Image>().raycastTarget = true;
+        if (box.GetComponent<Image>().sprite == null)
+            Label(box, "Letter", Vector2.zero, letter, 60, Color.white);
+        return box.gameObject.AddComponent<Button>();
+    }
+
+    // Puts your picture on a box if it is found in the project
+    static void Skin(RectTransform box, string spriteName)
+    {
+        foreach (var guid in AssetDatabase.FindAssets(spriteName + " t:Texture2D"))
         {
-            var portrait = Box(c, $"{name}Portrait{i + 1}", anchor,
-                new Vector2((55 + i * 105) * side, -90), new Vector2(90, 90),
-                i == 0 ? Gold : new Color(0.3f, 0.3f, 0.3f, 0.8f));
-            var back2 = Box(c, $"{name}SmallBar{i + 1}", anchor,
-                new Vector2((55 + i * 105) * side, -188), new Vector2(90, 14), Color.black);
-            var f = Fill(back2, bar);
-            if (i == 0) fill = f;
+            var path = AssetDatabase.GUIDToAssetPath(guid);
+            if (System.IO.Path.GetFileNameWithoutExtension(path) != spriteName) continue;
+
+            var importer = (TextureImporter)AssetImporter.GetAtPath(path);
+            if (importer.textureType != TextureImporterType.Sprite ||
+                importer.spriteImportMode != SpriteImportMode.Single)
+            {
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.SaveAndReimport();
+            }
+
+            var image = box.GetComponent<Image>();
+            image.sprite = AssetDatabase.LoadAssetAtPath<Sprite>(path);
+            image.color = Color.white;
+            return;
         }
     }
 
-    static void Weapon(Transform c, string name, Vector2 anchor, int side, Color back,
-                       Color bar, out RectTransform fill, out TMP_Text value)
+    static RectTransform Stretch(Transform parent, string name, Color color)
     {
-        var panel = Box(c, name + "Weapon", anchor, new Vector2(40 * side, 30),
-                        new Vector2(820, 130), back);
-        Label(panel, "Title", new Vector2(0, 30), name.ToUpper() + " TEAM WEAPON",
-              30, Color.white);
-        var holder = Box(panel, "BarBack", new Vector2(0.5f, 0.5f), new Vector2(-70, -25),
-                         new Vector2(520, 28), Color.black);
-        fill = Fill(holder, bar);
-        value = Label(panel, "Value", new Vector2(300, -25), "100 / 100", 30, Color.white);
-    }
-
-    static Button RoundButton(Transform c, string letter, float y)
-    {
-        var box = Box(c, letter + "Button", new Vector2(0, 0.5f), new Vector2(30, y),
-                      new Vector2(100, 100), Navy);
-        box.GetComponent<Image>().raycastTarget = true;
-        box.gameObject.AddComponent<Outline>().effectColor = Gold;
-        Label(box, "Letter", Vector2.zero, letter, 56, Color.white);
-        return box.gameObject.AddComponent<Button>();
+        var rect = Box(parent, name, Vector2.zero, Vector2.zero, Vector2.zero, color);
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
+        return rect;
     }
 
     // Anchor and pivot are the same point, so offsets are measured from that corner

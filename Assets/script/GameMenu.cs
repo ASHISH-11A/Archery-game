@@ -14,6 +14,7 @@ public class GameMenu : MonoBehaviour
     [SerializeField] private GameObject gameOverPanel;
 
     [Header("Buttons (leave empty if not used)")]
+    [SerializeField] private Button menuButton;     // empty = finds "MButton"
     [SerializeField] private Button playButton;
     [SerializeField] private Button pauseButton;
     [SerializeField] private Button resumeButton;
@@ -39,6 +40,7 @@ public class GameMenu : MonoBehaviour
 
     private void Awake()
     {
+        ConnectMenuButton();
         Add(playButton, Play);
         Add(pauseButton, Pause);
         Add(resumeButton, Resume);
@@ -63,6 +65,31 @@ public class GameMenu : MonoBehaviour
         Show(mainMenuPanel, showMenu);
         Show(pauseButton, !showMenu);
         SetPaused(showMenu);
+    }
+
+    // Makes the M button open the menu, even if fields were left empty
+    private void ConnectMenuButton()
+    {
+        if (menuButton == null)
+        {
+            GameObject found = GameObject.Find("MButton");
+            if (found != null) menuButton = found.GetComponent<Button>();
+        }
+
+        if (pausePanel == null)
+        {
+            Transform panel = transform.Find("PausePanel");
+            if (panel != null) pausePanel = panel.gameObject;
+        }
+
+        if (menuButton == null)
+            Debug.LogWarning("GameMenu: drag your M button into Menu Button.", this);
+        if (pausePanel == null)
+            Debug.LogWarning("GameMenu: drag your menu panel into Pause Panel.", this);
+        if (FindAnyObjectByType<EventSystem>() == null)
+            Debug.LogWarning("GameMenu: add UI > Event System, or buttons cannot be tapped.", this);
+
+        Add(menuButton, Pause);
     }
 
     private void Update()
