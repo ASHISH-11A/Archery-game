@@ -33,9 +33,22 @@ public class GameMenu : MonoBehaviour
     [SerializeField] private Health playerHealth;
     [SerializeField] private Health enemyHealth;
     [SerializeField] private float gameOverDelay = 2f;
+    [SerializeField] private TMPro.TMP_Text resultText;   // empty = panel's "Title"
 
     private static bool skipMainMenu;    // stays true after Retry
     private static bool paused;
+
+    // TurnManager waits for this
+    public static bool Started { get; private set; } = true;
+
+    // Clears old values each time you press Play in the Editor
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStatics()
+    {
+        skipMainMenu = false;
+        paused = false;
+        Started = true;
+    }
     private float overTimer;
 
     private void Awake()
@@ -61,7 +74,15 @@ public class GameMenu : MonoBehaviour
         Show(pausePanel, false);
         Show(gameOverPanel, false);
 
+        if (mainMenuPanel == null)
+        {
+            Transform panel = transform.Find("MainMenuPanel");
+            if (panel != null) mainMenuPanel = panel.gameObject;
+            else Debug.LogWarning("GameMenu: drag your home screen into Main Menu Panel.", this);
+        }
+
         bool showMenu = mainMenuPanel != null && !skipMainMenu;
+        Started = !showMenu;
         Show(mainMenuPanel, showMenu);
         Show(pauseButton, !showMenu);
         SetPaused(showMenu);
@@ -109,11 +130,26 @@ public class GameMenu : MonoBehaviour
             overTimer += Time.deltaTime;
             if (overTimer >= gameOverDelay)
             {
+                ShowResult();
                 Show(gameOverPanel, true);
                 Show(pauseButton, false);
                 SetPaused(true);
             }
         }
+    }
+
+    private void ShowResult()
+    {
+        if (resultText == null)
+        {
+            foreach (var label in gameOverPanel.GetComponentsInChildren<TMPro.TMP_Text>(true))
+                if (label.name == "Title") resultText = label;
+        }
+        if (resultText == null) return;
+
+        bool lost = playerHealth != null && playerHealth.IsDead;
+        resultText.text = lost ? "YOU LOSE" : "YOU WIN!";
+        resultText.color = lost ? Color.red : Color.green;
     }
 
     // Used by the bow scripts: true if this touch must not draw the bow
@@ -140,6 +176,7 @@ public class GameMenu : MonoBehaviour
         Show(mainMenuPanel, false);
         Show(pauseButton, true);
         SetPaused(false);
+        Started = true;
     }
 
     public void Pause()

@@ -105,6 +105,9 @@ public class TurnManager : MonoBehaviour
     {
         if (!enabled) yield break;
 
+        // Nothing happens until PLAY is tapped on the home screen
+        yield return new WaitUntil(() => GameMenu.Started);
+
         while (true)
         {
             // Player turn
@@ -117,7 +120,6 @@ public class TurnManager : MonoBehaviour
 
             if (enemyHealth.IsDead)
             {
-                HitDisplay.Show("YOU WIN!", Color.green, 999f, 0.1f, 0.35f);
                 yield break;
             }
 
@@ -134,7 +136,6 @@ public class TurnManager : MonoBehaviour
 
             if (playerHealth.IsDead)
             {
-                HitDisplay.Show("YOU LOSE", Color.red, 999f, 0.1f, 0.35f);
                 yield break;
             }
 
