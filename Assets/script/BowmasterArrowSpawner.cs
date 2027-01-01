@@ -15,6 +15,7 @@ public class BowmasterArrowSpawner : MonoBehaviour
     [Header("Bow Settings")]
     [SerializeField] private Transform bowTransform;
     [SerializeField] private float arrowSpeed = 20f;
+    [SerializeField] private float aimOffset = 0f;   // degrees added to the bow's angle
     [SerializeField] private EnemyAim enemyAim;
 
     [Header("Hold Time Limits (seconds)")]
@@ -54,7 +55,7 @@ public class BowmasterArrowSpawner : MonoBehaviour
         // The final aim of this frame: the dots and the shot both use it
         if (bowTransform == null) return;
 
-        Vector3 aim = (-bowTransform.right).normalized;
+        Vector3 aim = BowAim();
 
         if (enemyAim != null && currentArrow != null &&
             currentArrow.TryGetComponent(out ArrowPhysics arrow))
@@ -66,6 +67,19 @@ public class BowmasterArrowSpawner : MonoBehaviour
         ShootDirection = aim;
     }
     public float ArrowSpeed => arrowSpeed;
+    // How far the bow is tilted up (+) or down (-), in degrees
+    public float AimAngle => bowTransform == null ? 0f
+        : Mathf.Asin(Mathf.Clamp(BowAim().y, -1f, 1f)) * Mathf.Rad2Deg;
+
+    // The bow's direction, tilted by Aim Offset
+    private Vector3 BowAim()
+    {
+        Vector3 direction = (-bowTransform.right).normalized;
+        Vector3 axis = Vector3.Cross(direction, Vector3.up);
+        return axis.sqrMagnitude < 0.001f
+            ? direction
+            : Quaternion.AngleAxis(aimOffset, axis.normalized) * direction;
+    }
     public event System.Action<ArrowPhysics> Shot;
 
     private void Update()

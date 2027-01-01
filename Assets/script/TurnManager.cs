@@ -49,6 +49,10 @@ public class TurnManager : MonoBehaviour
 
     private void Awake()
     {
+        // Without a GameMenu there would be no PLAY screen, so add one
+        if (FindAnyObjectByType<GameMenu>() == null)
+            gameObject.AddComponent<GameMenu>();
+
         PlayerCanShoot = false;
 
         GameObject p = GameObject.FindWithTag(playerTag);
@@ -76,6 +80,10 @@ public class TurnManager : MonoBehaviour
             PlayerCanShoot = true;
             return;
         }
+
+        // Animations must not move the characters across the scene
+        foreach (Animator a in p.GetComponentsInChildren<Animator>()) a.applyRootMotion = false;
+        foreach (Animator a in e.GetComponentsInChildren<Animator>()) a.applyRootMotion = false;
 
         ArrowPhysics.ManualCamera = true;     // this script returns the camera
         enemy.TurnBased = true;

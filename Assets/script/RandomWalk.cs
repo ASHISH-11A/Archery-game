@@ -37,10 +37,6 @@ public class RandomWalk : MonoBehaviour
             opponent = other.transform;
         else
             Debug.LogWarning($"{name}: set Opponent Tag to the other character's tag", this);
-
-        // Start on the plane
-        if (walkArea != null)
-            transform.position = OnPlane(transform.position);
     }
 
     // Nearest point on top of the plane
@@ -123,8 +119,11 @@ public class RandomWalk : MonoBehaviour
         if (direction.sqrMagnitude < 0.001f) return;
 
         float yaw = Quaternion.LookRotation(direction).eulerAngles.y + facingOffset;
-        Vector3 angles = transform.eulerAngles;
-        angles.y = Mathf.MoveTowardsAngle(angles.y, yaw, turnSpeed * Time.deltaTime);
-        transform.eulerAngles = angles;
+        float current = transform.eulerAngles.y;
+        float next = Mathf.MoveTowardsAngle(current, yaw, turnSpeed * Time.deltaTime);
+
+        var body = GetComponentInChildren<SkinnedMeshRenderer>();
+        Vector3 centre = body != null ? body.bounds.center : transform.position;
+        transform.RotateAround(centre, Vector3.up, Mathf.DeltaAngle(current, next));
     }
 }

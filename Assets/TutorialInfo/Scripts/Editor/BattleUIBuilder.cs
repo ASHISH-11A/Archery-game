@@ -55,8 +55,8 @@ public static class BattleUIBuilder
         Weapon(c, "Red", new Vector2(1, 0), -1, "panel_weapon_red", Maroon, Red,
                out ui.redBigBar, out ui.redHealthText);
 
-        ui.menuButton = RoundButton(c, "M", "btn_menu", 70);
-        ui.pauseButton = RoundButton(c, "P", "btn_pause", -80);
+        ui.menuButton = RoundButton(c, "M", "btn_menu", -500);
+        ui.pauseButton = RoundButton(c, "P", "btn_pause", -640);
 
         BuildMenus();
 

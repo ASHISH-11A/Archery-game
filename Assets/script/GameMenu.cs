@@ -18,11 +18,11 @@ public class GameMenu : MonoBehaviour
     [SerializeField] private Button playButton;
     [SerializeField] private Button pauseButton;
     [SerializeField] private Button resumeButton;
-    [SerializeField] private Button[] retryButtons;
-    [SerializeField] private Button[] homeButtons;
-    [SerializeField] private Button[] settingsButtons;
+    [SerializeField] private Button[] retryButtons = new Button[0];
+    [SerializeField] private Button[] homeButtons = new Button[0];
+    [SerializeField] private Button[] settingsButtons = new Button[0];
     [SerializeField] private Button closeSettingsButton;
-    [SerializeField] private Button[] quitButtons;
+    [SerializeField] private Button[] quitButtons = new Button[0];
 
     [Header("Settings")]
     [SerializeField] private Slider sensitivitySlider;
@@ -53,6 +53,7 @@ public class GameMenu : MonoBehaviour
 
     private void Awake()
     {
+        FindOwnPlayButton();
         ConnectMenuButton();
         Add(playButton, Play);
         Add(pauseButton, Pause);
@@ -78,7 +79,7 @@ public class GameMenu : MonoBehaviour
         {
             Transform panel = transform.Find("MainMenuPanel");
             if (panel != null) mainMenuPanel = panel.gameObject;
-            else Debug.LogWarning("GameMenu: drag your home screen into Main Menu Panel.", this);
+            else BuildPlayScreen();
         }
 
         bool showMenu = mainMenuPanel != null && !skipMainMenu;
@@ -138,6 +139,74 @@ public class GameMenu : MonoBehaviour
         }
     }
 
+    // Uses the PLAY button already on your menu canvas
+    private void FindOwnPlayButton()
+    {
+        if (playButton == null)
+        {
+            foreach (Button button in FindObjectsByType<Button>(
+                         FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                var label = button.GetComponentInChildren<TMPro.TMP_Text>(true);
+                bool byName = button.name.ToLower().Replace("player", "").Contains("play");
+                bool byText = label != null && label.text.Trim().ToUpper() == "PLAY";
+
+                if (byName || byText) { playButton = button; break; }
+            }
+        }
+
+        if (playButton != null && mainMenuPanel == null)
+        {
+            // The home screen is the object directly under the canvas
+            Transform panel = playButton.transform;
+            while (panel.parent != null && panel.parent.GetComponent<Canvas>() == null)
+                panel = panel.parent;
+            mainMenuPanel = panel.gameObject;
+        }
+    }
+
+    // A simple home screen, used when none has been assigned
+    private void BuildPlayScreen()
+    {
+        var canvasObject = new GameObject("PlayScreen", typeof(Canvas),
+            typeof(CanvasScaler), typeof(GraphicRaycaster));
+        var canvas = canvasObject.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 20;
+        var scaler = canvasObject.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1080, 1920);
+
+        var shade = new GameObject("Shade", typeof(Image));
+        shade.transform.SetParent(canvasObject.transform, false);
+        var shadeRect = (RectTransform)shade.transform;
+        shadeRect.anchorMin = Vector2.zero;
+        shadeRect.anchorMax = Vector2.one;
+        shadeRect.offsetMin = shadeRect.offsetMax = Vector2.zero;
+        shade.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0.7f);
+
+        var button = new GameObject("PlayButton", typeof(Image), typeof(Button));
+        button.transform.SetParent(shade.transform, false);
+        ((RectTransform)button.transform).sizeDelta = new Vector2(500, 160);
+        button.GetComponent<Image>().color = new Color(0.1f, 0.55f, 0.2f);
+
+        var text = new GameObject("Text", typeof(TMPro.TextMeshProUGUI));
+        text.transform.SetParent(button.transform, false);
+        var label = text.GetComponent<TMPro.TextMeshProUGUI>();
+        label.text = "PLAY";
+        label.fontSize = 72;
+        label.alignment = TMPro.TextAlignmentOptions.Center;
+        label.raycastTarget = false;
+        ((RectTransform)text.transform).sizeDelta = new Vector2(500, 160);
+
+        mainMenuPanel = canvasObject;
+        button.GetComponent<Button>().onClick.AddListener(Play);
+
+        if (FindAnyObjectByType<EventSystem>() == null)
+            new GameObject("EventSystem", typeof(EventSystem),
+                typeof(UnityEngine.InputSystem.UI.InputSystemUIInputModule));
+    }
+
     private void ShowResult()
     {
         if (resultText == null)
@@ -181,6 +250,12 @@ public class GameMenu : MonoBehaviour
 
     public void Pause()
     {
+        if (pausePanel == null)
+        {
+            Debug.LogWarning("GameMenu: no Pause Panel. Run Tools > Build Battle UI.", this);
+            return;   // don't freeze the game with no way to continue
+        }
+
         Show(pausePanel, true);
         Show(pauseButton, false);
         SetPaused(true);

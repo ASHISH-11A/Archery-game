@@ -40,9 +40,13 @@ public class EnemyAim : MonoBehaviour
         if (toTarget.sqrMagnitude < 0.01f) return;
 
         float yaw = Quaternion.LookRotation(toTarget).eulerAngles.y + facingOffset;
-        Vector3 angles = player.eulerAngles;
-        angles.y = Mathf.MoveTowardsAngle(angles.y, yaw, turnSpeed * Time.deltaTime);
-        player.eulerAngles = angles;
+        float current = player.eulerAngles.y;
+        float next = Mathf.MoveTowardsAngle(current, yaw, turnSpeed * Time.deltaTime);
+
+        // Turn around the visible body, so an off-centre pivot can't move it
+        var body = player.GetComponentInChildren<SkinnedMeshRenderer>();
+        Vector3 centre = body != null ? body.bounds.center : player.position;
+        player.RotateAround(centre, Vector3.up, Mathf.DeltaAngle(current, next));
     }
 
     private Vector3 lastTarget;
@@ -62,6 +66,9 @@ public class EnemyAim : MonoBehaviour
         nextWarning = Time.time + 2f;
         Debug.LogWarning(message, this);
     }
+
+    [Header("Help")]
+    [SerializeField] private bool helpHeight = false;   // off = you control up and down
 
     public Vector3 Correct(Vector3 start, Vector3 aim, float speed, ArrowPhysics arrow)
     {
@@ -85,6 +92,16 @@ public class EnemyAim : MonoBehaviour
             target.y -= downRange * Mathf.InverseLerp(0f, lowestAim, aimAngle);
 
         lastTarget = target;
+
+        if (!helpHeight)
+        {
+            // Turn left/right to the target, but keep the bow's own up/down angle
+            Vector3 heading = Vector3.ProjectOnPlane(target - start, Vector3.up);
+            if (heading.sqrMagnitude < 0.01f) return aim;
+
+            float pitch = Mathf.Asin(Mathf.Clamp(aim.y, -1f, 1f));
+            return heading.normalized * Mathf.Cos(pitch) + Vector3.up * Mathf.Sin(pitch);
+        }
 
         Vector3 flat = Vector3.ProjectOnPlane(target - start, Vector3.up);
         float distance = flat.magnitude;
