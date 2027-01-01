@@ -96,7 +96,7 @@ public class GameMenu : MonoBehaviour
         if (EventSystem.current == null || Pointer.current == null) return false;
 
         var data = new PointerEventData(EventSystem.current)
-            { position = Pointer.current.position.ReadValue() };
+        { position = Pointer.current.position.ReadValue() };
         var hits = new List<RaycastResult>();
         EventSystem.current.RaycastAll(data, hits);
 
@@ -130,7 +130,21 @@ public class GameMenu : MonoBehaviour
     }
 
     public void Retry() => Reload(true);
-    public void Home() => Reload(false);
+
+    public void Home()
+    {
+        BattleUI.ResetScores();
+        Reload(false);
+    }
+
+    // P button: freeze or continue without opening a menu
+    public void TogglePause()
+    {
+        if (IsOpen(mainMenuPanel) || IsOpen(pausePanel) || IsOpen(gameOverPanel)) return;
+        SetPaused(!paused);
+    }
+
+    private static bool IsOpen(GameObject panel) => panel != null && panel.activeSelf;
     public void OpenSettings() => Show(settingsPanel, true);
 
     public void CloseSettings()

@@ -49,6 +49,11 @@ public class Health : MonoBehaviour
     [SerializeField] private Behaviour[] disableOnDeath; // extra scripts to stop
     [SerializeField] private float blendTime = 0.15f;    // smooths the change
 
+    [Header("Animation Speed (1 = normal)")]
+    [SerializeField, Range(0.1f, 3f)] private float normalSpeed = 1f;  // idle, aim, fire
+    [SerializeField, Range(0.1f, 3f)] private float hitSpeed = 1f;
+    [SerializeField, Range(0.1f, 3f)] private float deathSpeed = 1f;
+
     private PlayableGraph graph;
     private Coroutine clipRoutine;
     private bool rootMotion;
@@ -64,6 +69,30 @@ public class Health : MonoBehaviour
     private bool isDead;
 
     public bool IsDead => isDead;
+    public float CurrentHealth => currentHealth;
+    public float MaxHealth => maxHealth;
+
+    // Used by RandomWalk: plays a looping clip until StopAnimation
+    public void PlayLoop(AnimationClip clip, float speed = 1f)
+    {
+        StopClip();
+        if (clip == null || animator == null) return;
+
+        rootMotion = animator.applyRootMotion;
+        animator.applyRootMotion = false;
+
+        graph = PlayableGraph.Create("WalkAnimation");
+        var output = AnimationPlayableOutput.Create(graph, "Walk", animator);
+        var loop = AnimationClipPlayable.Create(graph, clip);
+        loop.SetSpeed(speed);
+        output.SetSourcePlayable(loop);
+        graph.Play();
+    }
+
+    public void StopAnimation()
+    {
+        if (!isDead) StopClip();
+    }
 
     // Fills sensible defaults when you add a new hit box in the Inspector
     private void OnValidate()
@@ -166,6 +195,11 @@ public class Health : MonoBehaviour
     }
 
     // Plays a clip over the Animator, without any Animator setup
+    private void Update()
+    {
+        if (animator != null) animator.speed = normalSpeed;
+    }
+
     private void PlayClip(AnimationClip clip, bool holdLastFrame)
     {
         if (clip == null || animator == null) return;
@@ -177,19 +211,21 @@ public class Health : MonoBehaviour
         graph = PlayableGraph.Create("HitAnimation");
         var output = AnimationPlayableOutput.Create(graph, "Hit", animator);
         var playable = AnimationClipPlayable.Create(graph, clip);
+        float speed = holdLastFrame ? deathSpeed : hitSpeed;
+        playable.SetSpeed(speed);
         output.SetSourcePlayable(playable);
         output.SetWeight(0f);
         graph.Play();
 
-        clipRoutine = StartCoroutine(RunClip(output, playable, clip.length, holdLastFrame));
+        clipRoutine = StartCoroutine(RunClip(output, playable, clip.length, speed, holdLastFrame));
     }
 
     private IEnumerator RunClip(AnimationPlayableOutput output, AnimationClipPlayable playable,
-                                float length, bool holdLastFrame)
+                                float length, float speed, bool holdLastFrame)
     {
         float blend = Mathf.Max(blendTime, 0.01f);
 
-        for (float t = 0f; t < length; t += Time.deltaTime)
+        for (float t = 0f; t < length; t += Time.deltaTime * speed)
         {
             float weight = Mathf.Clamp01(t / blend);
             if (!holdLastFrame)

@@ -111,6 +111,7 @@ public class TurnManager : MonoBehaviour
             yield return MoveCamera(playerBody);
             HitDisplay.Show("YOUR TURN", Color.white, 1.2f, 0.06f, 0.12f);
             shotFired = false;
+            float enemyBefore = enemyHealth.CurrentHealth;
             PlayerCanShoot = true;
             yield return WaitForShot();
 
@@ -120,10 +121,14 @@ public class TurnManager : MonoBehaviour
                 yield break;
             }
 
+            if (enemyHealth.CurrentHealth < enemyBefore)
+                yield return WalkAway(enemyBody);
+
             // Enemy turn
             yield return MoveCamera(enemyBody);
             HitDisplay.Show("ENEMY TURN", Color.white, 1.2f, 0.06f, 0.12f);
             shotFired = false;
+            float playerBefore = playerHealth.CurrentHealth;
             enemy.StartTurn();
             yield return WaitForShot();
 
@@ -132,7 +137,20 @@ public class TurnManager : MonoBehaviour
                 HitDisplay.Show("YOU LOSE", Color.red, 999f, 0.1f, 0.35f);
                 yield break;
             }
+
+            if (playerHealth.CurrentHealth < playerBefore)
+                yield return WalkAway(playerBody);
         }
+    }
+
+    // The camera watches the character while it walks
+    private IEnumerator WalkAway(Transform who)
+    {
+        RandomWalk walker = who.GetComponentInChildren<RandomWalk>();
+        if (walker == null) yield break;
+
+        yield return MoveCamera(who);
+        yield return walker.Walk();
     }
 
     // Waits for the shot, then for the arrow to hit or disappear
