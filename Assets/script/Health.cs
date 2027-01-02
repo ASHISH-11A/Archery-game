@@ -18,6 +18,8 @@ public class Health : MonoBehaviour
         public bool instantKill;
         public Color textColor;
         public UnityEvent onHit;             // sound, particles, etc.
+        public GameObject hitEffect;         // your own effect; empty = blood
+        public float effectSize;             // 0 = normal, 2 = double
         public AnimationClip hitAnimation;   // drag a clip: plays when hurt
         public AnimationClip deathAnimation; // drag a clip: plays when this hit kills
         [HideInInspector] public bool initialized;
@@ -28,6 +30,13 @@ public class Health : MonoBehaviour
 
     [Header("Hit Boxes (set the size of this list)")]
     [SerializeField] private List<HitZone> hitZones = new List<HitZone>();
+
+    [Header("Blood and Hit Effects")]
+    [SerializeField] private bool showBlood = true;
+    [SerializeField] private Color bloodColor = new Color(0.6f, 0f, 0f, 1f);
+    [SerializeField] private float bloodSize = 0.08f;
+    [SerializeField] private int bloodAmount = 40;
+    [SerializeField] private float effectLifetime = 3f;   // for your own effects
 
     [Header("Damage Rules")]
     [SerializeField] private bool scaleWithArrowSpeed = false;
@@ -145,12 +154,33 @@ public class Health : MonoBehaviour
                       .Replace("{damage}", damage.ToString("0")),
             zone.textColor, textDuration, textSize, textHeight);
 
+        SpawnHitEffect(zone);
         zone.onHit?.Invoke();
         lastZone = zone;                     // decides which animation plays
         TakeDamage(damage);
 
         if (!isDead)
             PlayClip(zone.hitAnimation, false);
+    }
+
+    private void SpawnHitEffect(HitZone zone)
+    {
+        Vector3 point = ArrowPhysics.LastHitPoint;
+        Vector3 normal = ArrowPhysics.LastHitNormal;
+        float size = zone.effectSize > 0f ? zone.effectSize : 1f;
+
+        if (zone.hitEffect != null)
+        {
+            GameObject effect = Instantiate(zone.hitEffect, point,
+                                            Quaternion.LookRotation(normal));
+            effect.transform.localScale *= size;
+            Destroy(effect, effectLifetime);
+        }
+        else if (showBlood)
+        {
+            HitEffects.Blood(point, normal, bloodColor,
+                             bloodSize * size, Mathf.RoundToInt(bloodAmount * size));
+        }
     }
 
     public void TakeDamage(float damage)

@@ -2,6 +2,9 @@ using UnityEngine;
 
 public class ArrowPhysics : MonoBehaviour
 {
+    [Header("Model")]
+    [SerializeField] private bool flipArrow = false;   // tick if it flies tail first
+
     [Header("Flight Physics")]
     [SerializeField] private float gravity = 9.81f;
     [SerializeField] private float airDrag = 0.005f;
@@ -14,7 +17,22 @@ public class ArrowPhysics : MonoBehaviour
     [SerializeField] private float penetration = 0.15f;
     [SerializeField] private float quiverAngle = 4f;
     [SerializeField] private float quiverTime = 0.5f;
-    [SerializeField] private float stuckLifetime = 10f;   // 0 = stay forever
+
+    [Header("Realism (look only, path is unchanged)")]
+    [SerializeField] private float spinSpeed = 720f;     // degrees per second
+    [SerializeField] private float wobbleAngle = 5f;     // shake as it leaves the bow
+    [SerializeField] private float wobbleFade = 5f;      // higher = settles sooner
+    [SerializeField] private bool showTrail = true;
+    [SerializeField] private float trailTime = 0.12f;
+    [SerializeField] private float trailWidth = 0.03f;
+
+    [Header("Sounds (drag clips here)")]
+    [SerializeField] private AudioClip shootSound;
+    [SerializeField] private AudioClip hitSound;
+
+    private float flightTime;
+    private TrailRenderer trail;
+    private static Material trailMaterial;
 
     [Header("Camera Follow")]
     [SerializeField] private float cameraDistance = 3f;
@@ -58,31 +76,64 @@ public class ArrowPhysics : MonoBehaviour
              - airVelocity * (airVelocity.magnitude * airDrag);
     }
 
-    // Tip of the visible model, even if the pivot is off-centre
-    public Vector3 GetTipPosition(Vector3 direction)
+    // Finds the model's middle and its long side (the shaft)
+    private bool TryGetShaft(out Vector3 centre, out Vector3 shaft)
     {
-        Bounds total = default;
-        bool found = false;
+        centre = transform.position;
+        shaft = Vector3.zero;
 
         foreach (Renderer r in GetComponentsInChildren<Renderer>())
         {
-            // Ignore trails and particles, which would distort the size
-            if (!(r is MeshRenderer || r is SkinnedMeshRenderer)) continue;
+            Bounds local;
+            if (r is SkinnedMeshRenderer skinned) local = skinned.localBounds;
+            else if (r is MeshRenderer && r.TryGetComponent(out MeshFilter filter)
+                     && filter.sharedMesh != null) local = filter.sharedMesh.bounds;
+            else continue;
 
-            if (!found) { total = r.bounds; found = true; }
-            else total.Encapsulate(r.bounds);
+            for (int axis = 0; axis < 3; axis++)
+            {
+                Vector3 side = Vector3.zero;
+                side[axis] = local.size[axis];
+                side = r.transform.TransformVector(side);
+
+                if (side.sqrMagnitude > shaft.sqrMagnitude)
+                {
+                    shaft = side;
+                    centre = r.transform.TransformPoint(local.center);
+                }
+            }
         }
-
-        if (!found) return transform.position;
-
-        float halfLength = Mathf.Abs(direction.x) * total.extents.x
-                         + Mathf.Abs(direction.y) * total.extents.y
-                         + Mathf.Abs(direction.z) * total.extents.z;
-
-        return total.center + direction * halfLength;
+        return shaft != Vector3.zero;
     }
 
-    public static bool ManualCamera;                 // set by TurnManager
+    // Where the point of the arrow is when aimed along this direction
+    public Vector3 GetTipPosition(Vector3 direction)
+    {
+        return TryGetShaft(out Vector3 centre, out Vector3 shaft)
+            ? centre + direction * (shaft.magnitude * 0.5f)
+            : transform.position;
+    }
+
+    // Turns the model so its shaft lies exactly along the flight direction
+    private void AlignToFlight(Vector3 direction)
+    {
+        if (!TryGetShaft(out Vector3 centre, out Vector3 shaft)) return;
+
+        if (Vector3.Dot(shaft, direction) < 0f) shaft = -shaft;   // nearest end
+        if (flipArrow) shaft = -shaft;
+
+        Quaternion turn = Quaternion.FromToRotation(shaft, direction);
+        transform.SetPositionAndRotation(
+            centre + turn * (transform.position - centre),
+            turn * transform.rotation);
+    }
+
+    // Where the latest arrow struck, used for hit effects
+    public static Vector3 LastHitPoint { get; private set; }
+    public static Vector3 LastHitNormal { get; private set; }
+
+    // Used by TurnManager to control the camera
+    public static bool ManualCamera;
     public static void ReleaseCamera() => cameraOwner = null;
     public bool HasLanded => state == State.Stuck;
 
@@ -102,6 +153,7 @@ public class ArrowPhysics : MonoBehaviour
         foreach (Collider c in GetComponentsInChildren<Collider>())
             c.enabled = false;
 
+        AlignToFlight(direction);
         Vector3 tip = GetTipPosition(direction);
 
         Quaternion look = Quaternion.LookRotation(direction);
@@ -110,11 +162,33 @@ public class ArrowPhysics : MonoBehaviour
         tipPosition = tip;
 
         velocity = direction * speed;
+        flightTime = 0f;
+        if (showTrail) CreateTrail(tip);
+        if (shootSound != null) AudioSource.PlayClipAtPoint(shootSound, tip);
         timer = 0f;
         state = State.Flying;
 
         if (followCamera)
             TakeCamera();
+    }
+
+    // A thin, fading streak behind the arrow
+    private void CreateTrail(Vector3 position)
+    {
+        if (trailMaterial == null)
+            trailMaterial = new Material(Shader.Find("Sprites/Default"));
+
+        var holder = new GameObject("Trail");
+        holder.transform.position = position;
+        holder.transform.SetParent(transform, true);
+
+        trail = holder.AddComponent<TrailRenderer>();
+        trail.sharedMaterial = trailMaterial;
+        trail.time = trailTime;
+        trail.startWidth = trailWidth;
+        trail.endWidth = 0f;
+        trail.startColor = new Color(1f, 1f, 1f, 0.5f);
+        trail.endColor = new Color(1f, 1f, 1f, 0f);
     }
 
     private void Update()
@@ -148,7 +222,15 @@ public class ArrowPhysics : MonoBehaviour
         }
 
         tipPosition += step;
-        PlaceArrow(Quaternion.LookRotation(velocity));
+        flightTime += dt;
+
+        // Flex from the string fades out, while the shaft keeps spinning
+        float wobble = wobbleAngle * Mathf.Exp(-flightTime * wobbleFade)
+                       * Mathf.Sin(flightTime * 70f);
+
+        PlaceArrow(Quaternion.LookRotation(velocity)
+                   * Quaternion.Euler(0f, wobble, 0f)
+                   * Quaternion.AngleAxis(flightTime * spinSpeed, Vector3.forward));
     }
 
     private bool FindHit(Vector3 step, out RaycastHit closest)
@@ -190,7 +272,12 @@ public class ArrowPhysics : MonoBehaviour
 
         // Follow the target if it moves, without parenting (avoids scale skew)
         stuckTo = hit.collider.transform;
-        stuckWorldRotation = Quaternion.LookRotation(direction);
+        // Keep the spin angle it had, so it doesn't snap on impact
+        stuckWorldRotation = Quaternion.LookRotation(direction)
+            * Quaternion.AngleAxis(flightTime * spinSpeed, Vector3.forward);
+
+        if (trail != null) trail.emitting = false;
+        if (hitSound != null) AudioSource.PlayClipAtPoint(hitSound, hit.point);
         stuckLocalPoint = stuckTo.InverseTransformPoint(tipPosition);
         stuckLocalRotation = Quaternion.Inverse(stuckTo.rotation) * stuckWorldRotation;
         PlaceArrow(stuckWorldRotation);
@@ -200,11 +287,12 @@ public class ArrowPhysics : MonoBehaviour
             hit.rigidbody.AddForceAtPosition(velocity * 0.1f, hit.point, ForceMode.Impulse);
 
         // Optional: add OnArrowHit(float speed) on a target for damage or score
+        LastHitPoint = hit.point;
+        LastHitNormal = hit.normal;
         hit.collider.SendMessageUpwards("OnArrowHit", impactSpeed,
             SendMessageOptions.DontRequireReceiver);
 
-        if (stuckLifetime > 0f)
-            Destroy(gameObject, Mathf.Max(stuckLifetime, holdAfterHit + 0.1f));
+        // The arrow stays until the scene reloads for the next round
     }
 
     private void LateUpdate()
