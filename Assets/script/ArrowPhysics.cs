@@ -31,6 +31,7 @@ public class ArrowPhysics : MonoBehaviour
     [SerializeField] private AudioClip hitSound;
 
     private float flightTime;
+    private float arrowLength;
     private TrailRenderer trail;
     private static Material trailMaterial;
 
@@ -106,6 +107,9 @@ public class ArrowPhysics : MonoBehaviour
         return shaft != Vector3.zero;
     }
 
+    public float GetLength() =>
+        TryGetShaft(out _, out Vector3 shaft) ? shaft.magnitude : 0f;
+
     // Where the point of the arrow is when aimed along this direction
     public Vector3 GetTipPosition(Vector3 direction)
     {
@@ -155,6 +159,7 @@ public class ArrowPhysics : MonoBehaviour
 
         AlignToFlight(direction);
         Vector3 tip = GetTipPosition(direction);
+        arrowLength = GetLength();
 
         Quaternion look = Quaternion.LookRotation(direction);
         modelRotation = Quaternion.Inverse(look) * transform.rotation;
@@ -164,7 +169,7 @@ public class ArrowPhysics : MonoBehaviour
         velocity = direction * speed;
         flightTime = 0f;
         if (showTrail) CreateTrail(tip);
-        if (shootSound != null) AudioSource.PlayClipAtPoint(shootSound, tip);
+        if (shootSound != null && PlayerData.SoundOn) AudioSource.PlayClipAtPoint(shootSound, tip);
         timer = 0f;
         state = State.Flying;
 
@@ -238,7 +243,9 @@ public class ArrowPhysics : MonoBehaviour
         closest = default;
         float best = float.MaxValue;
 
-        RaycastHit[] hits = Physics.SphereCastAll(tipPosition, hitRadius,
+        // A capsule as long as the arrow, so point, shaft and tail all count
+        Vector3 tail = tipPosition - step.normalized * arrowLength;
+        RaycastHit[] hits = Physics.CapsuleCastAll(tail, tipPosition, hitRadius,
             step.normalized, step.magnitude, hitLayers, QueryTriggerInteraction.Ignore);
 
         foreach (RaycastHit h in hits)
@@ -268,7 +275,8 @@ public class ArrowPhysics : MonoBehaviour
 
         Vector3 direction = velocity.normalized;
         float impactSpeed = velocity.magnitude;
-        tipPosition = hit.point + direction * penetration;
+        // Stop where it touched (no jumping forward if the shaft or tail hit)
+        tipPosition += direction * (hit.distance + penetration);
 
         // Follow the target if it moves, without parenting (avoids scale skew)
         stuckTo = hit.collider.transform;
@@ -277,7 +285,7 @@ public class ArrowPhysics : MonoBehaviour
             * Quaternion.AngleAxis(flightTime * spinSpeed, Vector3.forward);
 
         if (trail != null) trail.emitting = false;
-        if (hitSound != null) AudioSource.PlayClipAtPoint(hitSound, hit.point);
+        if (hitSound != null && PlayerData.SoundOn) AudioSource.PlayClipAtPoint(hitSound, hit.point);
         stuckLocalPoint = stuckTo.InverseTransformPoint(tipPosition);
         stuckLocalRotation = Quaternion.Inverse(stuckTo.rotation) * stuckWorldRotation;
         PlaceArrow(stuckWorldRotation);

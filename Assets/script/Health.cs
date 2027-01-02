@@ -78,6 +78,7 @@ public class Health : MonoBehaviour
     private bool isDead;
 
     public bool IsDead => isDead;
+    public bool IsPlayingClip => graph.IsValid();
     public float CurrentHealth => currentHealth;
     public float MaxHealth => maxHealth;
 

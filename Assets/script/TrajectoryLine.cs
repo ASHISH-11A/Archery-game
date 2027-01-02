@@ -88,7 +88,8 @@ public class TrajectoryLine : MonoBehaviour
 
     private bool HitsSomething(ArrowPhysics arrow, Vector3 from, Vector3 step)
     {
-        RaycastHit[] hits = Physics.SphereCastAll(from, arrow.HitRadius,
+        Vector3 tail = from - step.normalized * arrow.GetLength();
+        RaycastHit[] hits = Physics.CapsuleCastAll(tail, from, arrow.HitRadius,
             step.normalized, step.magnitude, arrow.HitLayers,
             QueryTriggerInteraction.Ignore);
 

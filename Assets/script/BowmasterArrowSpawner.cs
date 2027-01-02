@@ -15,6 +15,12 @@ public class BowmasterArrowSpawner : MonoBehaviour
     [Header("Bow Settings")]
     [SerializeField] private Transform bowTransform;
     [SerializeField] private float arrowSpeed = 20f;
+    [Header("Left / Right Aim")]
+    [SerializeField] private string enemyTag = "Enemy";
+    [SerializeField] private bool aimAtEnemy = true;
+    [SerializeField] private float sideOffset = 0f;   // + right, - left (degrees)
+    private Renderer enemyBody;
+
     [SerializeField] private float aimOffset = 0f;   // degrees added to the bow's angle
     [SerializeField] private EnemyAim enemyAim;
 
@@ -50,6 +56,25 @@ public class BowmasterArrowSpawner : MonoBehaviour
     public GameObject CurrentArrow => currentArrow;
     public Vector3 ShootDirection { get; private set; }
 
+    // Replaces the left/right part of the aim and keeps the up/down angle
+    private Vector3 TurnToEnemy(Vector3 aim, Vector3 from)
+    {
+        if (enemyBody == null)
+        {
+            GameObject enemy = GameObject.FindWithTag(enemyTag);
+            if (enemy != null)
+                enemyBody = enemy.GetComponentInChildren<SkinnedMeshRenderer>();
+            if (enemyBody == null) return aim;
+        }
+
+        Vector3 flat = Vector3.ProjectOnPlane(enemyBody.bounds.center - from, Vector3.up);
+        if (flat.sqrMagnitude < 0.01f) return aim;
+
+        Vector3 heading = Quaternion.AngleAxis(sideOffset, Vector3.up) * flat.normalized;
+        float pitch = Mathf.Asin(Mathf.Clamp(aim.y, -1f, 1f));
+        return heading * Mathf.Cos(pitch) + Vector3.up * Mathf.Sin(pitch);
+    }
+
     private void LateUpdate()
     {
         // The final aim of this frame: the dots and the shot both use it
@@ -62,6 +87,12 @@ public class BowmasterArrowSpawner : MonoBehaviour
         {
             Vector3 start = arrow.GetTipPosition(aim);
             aim = enemyAim.Correct(start, aim, arrowSpeed, arrow);
+        }
+
+        if (aimAtEnemy && currentArrow != null &&
+            currentArrow.TryGetComponent(out ArrowPhysics held))
+        {
+            aim = TurnToEnemy(aim, held.GetTipPosition(Vector3.zero));  // arrow's middle
         }
 
         ShootDirection = aim;

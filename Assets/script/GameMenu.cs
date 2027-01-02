@@ -82,7 +82,8 @@ public class GameMenu : MonoBehaviour
             else BuildPlayScreen();
         }
 
-        bool showMenu = mainMenuPanel != null && !skipMainMenu;
+        // A separate HomeScreen scene replaces the home panel in this scene
+        bool showMenu = mainMenuPanel != null && !skipMainMenu && !HasHomeScene;
         Started = !showMenu;
         Show(mainMenuPanel, showMenu);
         Show(pauseButton, !showMenu);
@@ -270,10 +271,18 @@ public class GameMenu : MonoBehaviour
 
     public void Retry() => Reload(true);
 
+    private static bool HasHomeScene => Application.CanStreamedLevelBeLoaded("HomeScreen");
+
     public void Home()
     {
         BattleUI.ResetScores();
-        Reload(false);
+
+        if (HasHomeScene)
+        {
+            SetPaused(false);
+            SceneManager.LoadScene("HomeScreen");
+        }
+        else Reload(false);
     }
 
     // P button: freeze or continue without opening a menu

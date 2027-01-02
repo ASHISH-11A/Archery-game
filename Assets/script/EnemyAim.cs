@@ -32,7 +32,8 @@ public class EnemyAim : MonoBehaviour
         if (player == null || target == null) return;
 
         // RandomWalk does the turning when it is on the player
-        if (player.GetComponentInParent<RandomWalk>() != null) return;
+        if (player.GetComponentInParent<RandomWalk>() != null ||
+            player.GetComponentInParent<IdleFacing>() != null) return;
 
         // Ignore height, so the player never leans forward or back
         Vector3 toTarget = Vector3.ProjectOnPlane(
